@@ -1,0 +1,11 @@
+# ~/.cloudflared/boli.yml on the host. /v1/* -> gateway, everything else -> web.
+tunnel: <TUNNEL_ID>
+credentials-file: /home/<user>/.cloudflared/<TUNNEL_ID>.json
+ingress:
+  - hostname: boli.campusloop.space
+    path: ^/v1(/.*)?$
+    service: http://localhost:4911
+  - hostname: boli.campusloop.space
+    service: http://localhost:4910
+  - service: http_status:404
+# run: cloudflared tunnel --no-autoupdate --protocol http2 --config ~/.cloudflared/boli.yml run <TUNNEL_ID>

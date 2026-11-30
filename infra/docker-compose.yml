@@ -1,0 +1,48 @@
+# Single-host stack: postgres, valkey, mock worker, gateway, web. Exposed via Cloudflare tunnel.
+name: boli
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: boli
+      POSTGRES_USER: boli_migrate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in infra/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../packages/db/migrations/0001_init.sql:/docker-entrypoint-initdb.d/0001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U boli_migrate -d boli"]
+      interval: 5s
+      retries: 20
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+  mock-worker:
+    build: { context: .., dockerfile: workers/mock/Dockerfile }
+    restart: unless-stopped
+  gateway:
+    build: { context: .., dockerfile: apps/inference-gateway/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_started }
+    environment:
+      DATABASE_URL: postgresql://boli_app:${BOLI_APP_DB_PASSWORD}@postgres:5432/boli
+      DATABASE_ADMIN_URL: postgresql://boli_migrate:${POSTGRES_PASSWORD}@postgres:5432/boli
+      VALKEY_URL: redis://valkey:6379/0
+      DEMO_API_KEY: ${DEMO_API_KEY:?set in infra/.env}
+      APP_ENV: ${APP_ENV:-prod}
+      PUBLIC_DOCS_URL: https://boli.campusloop.space/docs
+    ports: ["127.0.0.1:4911:8000"]
+  web:
+    build: { context: .., dockerfile: apps/web/Dockerfile }
+    restart: unless-stopped
+    depends_on: [gateway]
+    environment:
+      GATEWAY_INTERNAL_URL: http://gateway:8000
+      DEMO_API_KEY: ${DEMO_API_KEY}
+      PUBLIC_API_BASE_URL: https://boli.campusloop.space
+    ports: ["127.0.0.1:4910:3000"]
+volumes:
+  pgdata:

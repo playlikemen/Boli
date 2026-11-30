@@ -1,0 +1,21 @@
+export const API_BASE = process.env.PUBLIC_API_BASE_URL ?? "https://boli.campusloop.space";
+
+export const VOICES = [
+  { id: "preset_meera", name: "Meera - warm narration" },
+  { id: "preset_arjun", name: "Arjun - clear lecture" },
+  { id: "preset_kavya", name: "Kavya - bright explainer" },
+] as const;
+
+export const MODELS = [
+  { id: "boli-indic-1", label: "boli-indic-1 (Indian languages)" },
+  { id: "boli-flash-1", label: "boli-flash-1 (fast, bulk)" },
+] as const;
+
+// PRD section 10.6. Change the PRD first.
+export const PLANS = [
+  { name: "Free", price: "$0", chars: "20,000", rate: "-", overage: "blocked", rpm: "10", clones: "0" },
+  { name: "Starter", price: "$9", chars: "500,000", rate: "$18.00", overage: "$12", rpm: "60", clones: "1" },
+  { name: "Creator", price: "$29", chars: "2,000,000", rate: "$14.50", overage: "$10", rpm: "180", clones: "3" },
+  { name: "Pro Developer", price: "$99", chars: "10,000,000", rate: "$9.90", overage: "$8", rpm: "600", clones: "10" },
+  { name: "Business", price: "$399", chars: "60,000,000", rate: "$6.65", overage: "$6", rpm: "1,800", clones: "30" },
+] as const;

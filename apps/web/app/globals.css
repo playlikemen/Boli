@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #16130f;
+  --color-paper: #faf7f0;
+  --color-saffron: #c2410c;
+  --color-muted: #6b6257;
+  --font-sans: ui-sans-serif, system-ui, "Noto Sans Devanagari", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+body { background: var(--color-paper); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-saffron); outline-offset: 2px; }
