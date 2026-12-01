@@ -1,4 +1,4 @@
-# Single-host stack: postgres, valkey, mock worker, gateway, web. Exposed via Cloudflare tunnel.
+# Single-host stack. Exposed via Cloudflare tunnel: /v1/* -> gateway, everything else -> web.
 name: boli
 services:
   postgres:
@@ -11,6 +11,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ../packages/db/migrations/0001_init.sql:/docker-entrypoint-initdb.d/0001_init.sql:ro
+      - ../packages/db/migrations:/migrations:ro
+      - ./scripts/migrate.sh:/usr/local/bin/boli-migrate:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U boli_migrate -d boli"]
       interval: 5s
@@ -18,9 +20,23 @@ services:
   valkey:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
-  mock-worker:
-    build: { context: .., dockerfile: workers/mock/Dockerfile }
+
+  # ---- inference workers (stateless, no tenant data, weights baked in) ----
+  worker-flash:
+    build: { context: .., dockerfile: workers/flash-kokoro/Dockerfile }
+    image: boli-flash-kokoro
     restart: unless-stopped
+    environment: { TORCH_THREADS: "1", WEB_CONCURRENCY: "3" }
+  worker-transcribe:
+    build: { context: .., dockerfile: workers/transcribe-whisper/Dockerfile }
+    image: boli-transcribe-whisper
+    restart: unless-stopped
+    environment: { CPU_THREADS: "2", OMP_NUM_THREADS: "2", WEB_CONCURRENCY: "2" }
+  mock-worker:
+    profiles: ["dev"]
+    build: { context: .., dockerfile: workers/mock/Dockerfile }
+
+  # ---- control plane + gateway ----
   gateway:
     build: { context: .., dockerfile: apps/inference-gateway/Dockerfile }
     restart: unless-stopped
@@ -32,17 +48,33 @@ services:
       DATABASE_ADMIN_URL: postgresql://boli_migrate:${POSTGRES_PASSWORD}@postgres:5432/boli
       VALKEY_URL: redis://valkey:6379/0
       DEMO_API_KEY: ${DEMO_API_KEY:?set in infra/.env}
+      STUDIO_SERVICE_TOKEN: ${STUDIO_SERVICE_TOKEN:?set in infra/.env}
       APP_ENV: ${APP_ENV:-prod}
-      PUBLIC_DOCS_URL: https://boli.campusloop.space/docs
+      PUBLIC_DOCS_URL: ${PUBLIC_APP_URL}/docs
     ports: ["127.0.0.1:4911:8000"]
+  control-api:
+    build: { context: .., dockerfile: apps/control-api/Dockerfile }
+    restart: unless-stopped
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://boli_app:${BOLI_APP_DB_PASSWORD}@postgres:5432/boli
+      VALKEY_URL: redis://valkey:6379/0
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET:?set in infra/.env}
   web:
     build: { context: .., dockerfile: apps/web/Dockerfile }
     restart: unless-stopped
-    depends_on: [gateway]
+    depends_on: [gateway, control-api]
     environment:
       GATEWAY_INTERNAL_URL: http://gateway:8000
+      CONTROL_API_URL: http://control-api:8001
+      AUTH_DATABASE_URL: postgresql://boli_web:${BOLI_WEB_DB_PASSWORD}@postgres:5432/boli
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set in infra/.env}
+      BETTER_AUTH_URL: ${PUBLIC_APP_URL}
+      INTERNAL_JWT_SECRET: ${INTERNAL_JWT_SECRET}
+      STUDIO_SERVICE_TOKEN: ${STUDIO_SERVICE_TOKEN}
       DEMO_API_KEY: ${DEMO_API_KEY}
-      PUBLIC_API_BASE_URL: https://boli.campusloop.space
+      PUBLIC_API_BASE_URL: ${PUBLIC_APP_URL}
     ports: ["127.0.0.1:4910:3000"]
 volumes:
   pgdata:

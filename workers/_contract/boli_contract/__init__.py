@@ -26,6 +26,7 @@ class InferRequest(BaseModel):
     job_id: str
     capability: Literal["tts", "asr", "embed_voice"]
     text: str | None = None
+    audio_b64: str | None = None  # asr input; TODO(open-question): switch to signed R2 audio_url once F-009 lands
     language: str | None = None
     voice_ref: VoiceRef | None = None
     params: InferParams = InferParams()
@@ -47,6 +48,23 @@ class InferResponse(BaseModel):
     model_version: str
     watermarked: bool = False
     word_timings: list[WordTiming] = []
+
+
+class Segment(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
+class AsrResponse(BaseModel):
+    job_id: str
+    text: str
+    language: str
+    audio_seconds: float
+    compute_ms: int
+    model_version: str
+    segments: list[Segment] = []
+    words: list[WordTiming] = []
 
 
 ErrorCode = Literal["unsupported_language", "text_too_long", "invalid_voice_ref", "oom", "timeout", "internal"]

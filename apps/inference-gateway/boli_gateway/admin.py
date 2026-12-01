@@ -19,35 +19,37 @@ from .auth import hash_key
 from .ids import new_id
 
 ALL_SCOPES = ["speech:write", "transcribe:write", "voices:read", "voices:write", "usage:read"]
-MOCK = os.environ.get("RUNPOD_ENDPOINT_MOCK", "http://mock-worker:9000")
+FLASH = os.environ.get("ENDPOINT_FLASH", "http://worker-flash:9000")
+TRANSCRIBE = os.environ.get("ENDPOINT_TRANSCRIBE", "http://worker-transcribe:9000")
+INDIC = os.environ.get("ENDPOINT_INDIC")  # IndicF5 weights are gated; unset until a worker exists
 
-# Public ids never expose upstream engines (R4). Until M0 lands, both route to the mock worker.
+# Public ids never expose upstream engines (R4). (id, version, capability, engine, endpoint, gpu, langs, licence, mult)
 MODELS = [
-    (
-        "boli-flash-1",
-        "mock@2026-11-30",
-        "tts",
-        "mock",
-        os.environ.get("RUNPOD_ENDPOINT_FLASH", MOCK),
-        "cpu",
-        ["hi", "en"],
-        "Apache-2.0",
-    ),
-    (
-        "boli-indic-1",
-        "mock@2026-11-30",
-        "tts",
-        "mock",
-        os.environ.get("RUNPOD_ENDPOINT_INDIC", MOCK),
-        "cpu",
-        ["hi", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te", "as"],
-        "MIT",
-    ),
+    ("boli-flash-1", "2026-12-01", "tts", "kokoro", FLASH, "cpu", ["hi", "en"], "Apache-2.0", 1.0),
+    # TODO(open-question): ASR pricing is not in the PRD; 15 credits per audio second = the 900 chars/min equivalence.
+    ("boli-transcribe-1", "2026-12-01", "asr", "faster-whisper", TRANSCRIBE, "cpu", ["hi", "en", "multi"], "MIT", 15.0),
 ]
+if INDIC:
+    MODELS.append(
+        (
+            "boli-indic-1",
+            "2026-12-01",
+            "tts",
+            "indicf5",
+            INDIC,
+            "gpu-24gb",
+            ["hi", "bn", "gu", "kn", "ml", "mr", "or", "pa", "ta", "te", "as"],
+            "MIT",
+            1.0,
+        )
+    )
 PRESETS = [
-    ("preset_meera", "Meera - warm narration", ["hi", "en"]),
-    ("preset_arjun", "Arjun - clear lecture", ["hi", "en"]),
-    ("preset_kavya", "Kavya - bright explainer", ["hi"]),
+    ("preset_meera", "Meera", ["hi", "en"]),
+    ("preset_kavya", "Kavya", ["hi", "en"]),
+    ("preset_arjun", "Arjun", ["hi", "en"]),
+    ("preset_rohan", "Rohan", ["hi", "en"]),
+    ("preset_aria", "Aria", ["en"]),
+    ("preset_james", "James", ["en"]),
 ]
 
 
@@ -94,25 +96,25 @@ async def insert_key(conn: asyncpg.Connection, org_id: str, name: str, secret: s
 
 
 async def seed(conn: asyncpg.Connection) -> None:
-    for mid, ver, cap, engine, url, gpu, langs, lic in MODELS:
+    for mid, ver, cap, engine, url, gpu, langs, lic, mult in MODELS:
         await conn.execute(
             """INSERT INTO models (id, version, capability, engine, endpoint_url, gpu_class, languages, weights_license,
-                 license_audited_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-               ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, endpoint_url = EXCLUDED.endpoint_url""",
-            mid,
-            ver,
-            cap,
-            engine,
-            url,
-            gpu,
-            langs,
-            lic,
-            date(2026, 11, 30),
+                 license_audited_at, credit_multiplier) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+               ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, endpoint_url = EXCLUDED.endpoint_url,
+                 capability = EXCLUDED.capability, engine = EXCLUDED.engine, languages = EXCLUDED.languages,
+                 gpu_class = EXCLUDED.gpu_class, weights_license = EXCLUDED.weights_license,
+                 credit_multiplier = EXCLUDED.credit_multiplier, status = 'ga'""",
+            *(mid, ver, cap, engine, url, gpu, langs, lic, date(2026, 12, 1), mult),
         )
+    await conn.execute(
+        "UPDATE models SET status = 'retired' WHERE NOT (id = ANY($1::text[]))", [m[0] for m in MODELS]
+    )
     for vid, name, langs in PRESETS:
         await conn.execute(
             """INSERT INTO voices (id, name, kind, engine, languages, visibility, status)
-               VALUES ($1,$2,'preset','mock',$3,'public','ready') ON CONFLICT (id) DO NOTHING""",
+               VALUES ($1,$2,'preset','kokoro',$3,'public','ready')
+               ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, engine = EXCLUDED.engine,
+                 languages = EXCLUDED.languages""",
             vid,
             name,
             langs,

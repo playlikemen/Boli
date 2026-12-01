@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import json
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -11,14 +12,14 @@ import asyncpg
 import boli_billing as billing
 import httpx
 import structlog
-from boli_contract import RETRYABLE, InferParams, InferRequest, InferResponse, VoiceRef
-from fastapi import FastAPI, Header, Request, Response
+from boli_contract import RETRYABLE, AsrResponse, InferParams, InferRequest, InferResponse, VoiceRef
+from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
 from . import ratelimit
-from .audio import CONTENT_TYPES, transcode
+from .audio import CONTENT_TYPES, probe_seconds, transcode
 from .auth import authenticate, require_scope
 from .config import settings
 from .errors import ApiError, api_error_handler, unhandled_handler, validation_handler
@@ -179,7 +180,7 @@ class SpeechRequest(BaseModel):
     metadata: dict[str, Any] | None = None
 
 
-async def _call_worker(endpoint: str, req: InferRequest) -> InferResponse:
+async def _call_worker(endpoint: str, req: InferRequest) -> dict[str, Any]:
     last: ApiError | None = None
     for attempt in range(MAX_WORKER_ATTEMPTS):
         try:
@@ -188,7 +189,7 @@ async def _call_worker(endpoint: str, req: InferRequest) -> InferResponse:
             last = ApiError(503, "model_unavailable", "Model is temporarily unavailable.", "worker_unreachable")
         else:
             if r.status_code == 200:
-                return InferResponse.model_validate(r.json())
+                return r.json()
             err = (r.json() if r.headers.get("content-type", "").startswith("application/json") else {}).get(
                 "error", {}
             )
@@ -255,17 +256,21 @@ async def speech(
                     402, "insufficient_credits", str(e), "credits_below_reservation", headers=rl_headers
                 ) from e
         try:
-            result = await _call_worker(
-                model["endpoint_url"],
-                InferRequest(
-                    job_id=new_id("job"),
-                    capability="tts",
-                    text=body.input,
-                    language=body.language,
-                    voice_ref=VoiceRef(kind="preset", id=body.voice),
-                    params=InferParams(sample_rate=body.sample_rate, format="wav", speed=body.speed, seed=body.seed),
-                    watermark=True,
-                ),
+            result = InferResponse.model_validate(
+                await _call_worker(
+                    model["endpoint_url"],
+                    InferRequest(
+                        job_id=new_id("job"),
+                        capability="tts",
+                        text=body.input,
+                        language=body.language,
+                        voice_ref=VoiceRef(kind="preset", id=body.voice),
+                        params=InferParams(
+                            sample_rate=body.sample_rate, format="wav", speed=body.speed, seed=body.seed
+                        ),
+                        watermark=True,
+                    ),
+                )
             )
             audio = await transcode(base64.b64decode(result.audio_b64), body.response_format, body.sample_rate)
         except BaseException:
@@ -282,7 +287,7 @@ async def speech(
                 estimate,
                 billing.Usage(
                     usage_event_id=new_id("ue"),
-                    api_key_id=p.key_id,
+                    api_key_id=p.api_key_id,
                     idempotency_key=idempotency_key,
                     capability="tts",
                     model_id=model["id"],
@@ -311,3 +316,126 @@ async def speech(
             "X-Provenance-Id": provenance_id,
         },
     )
+
+
+# ---------- transcription (F-113) ----------
+
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MODEL_ALIASES = {"whisper-1": "boli-transcribe-1"}  # OpenAI clients work with only a base-URL change
+
+
+def _ts(seconds: float, sep: str) -> str:
+    ms = int(round(seconds * 1000))
+    h, ms = divmod(ms, 3_600_000)
+    m, ms = divmod(ms, 60_000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02}:{m:02}:{s:02}{sep}{ms:03}"
+
+
+def _captions(result: AsrResponse, fmt: str) -> str:
+    sep = "," if fmt == "srt" else "."
+    lines = ["WEBVTT", ""] if fmt == "vtt" else []
+    for i, seg in enumerate(result.segments, 1):
+        if fmt == "srt":
+            lines.append(str(i))
+        lines += [f"{_ts(seg.start, sep)} --> {_ts(seg.end, sep)}", seg.text, ""]
+    return "\n".join(lines)
+
+
+@app.post("/v1/audio/transcriptions", response_model=None)
+async def transcriptions(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    model: Annotated[str, Form()] = "boli-transcribe-1",
+    language: Annotated[str | None, Form()] = None,
+    response_format: Annotated[Literal["json", "text", "verbose_json", "srt", "vtt"], Form()] = "json",
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response | dict[str, Any]:
+    p = await authenticate(request, state.pool, state.cache)
+    require_scope(p, "transcribe:write")
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise ApiError(413, "payload_too_large", "Audio file exceeds 25 MB.", "file_too_large", "file")
+    model_id = MODEL_ALIASES.get(model, model)
+    row = await state.pool.fetchrow(
+        "SELECT * FROM models WHERE id = $1 AND status IN ('ga','preview') AND capability = 'asr'", model_id
+    )
+    if row is None or not _plan_allows(p.plan, row["min_plan"]):
+        raise ApiError(400, "invalid_request_error", f"Unknown model {model}.", "model_not_found", "model")
+    seconds = await probe_seconds(data)
+    if seconds is None or seconds <= 0:
+        raise ApiError(400, "invalid_request_error", "File is not decodable audio.", "invalid_audio", "file")
+    if idempotency_key:
+        dup = await _org_conn_fetch(p.org_id, "SELECT 1 FROM usage_events WHERE idempotency_key = $1", idempotency_key)
+        if dup:
+            raise ApiError(
+                409, "idempotency_conflict", "This Idempotency-Key was already used.", "idempotency_key_used"
+            )
+    rl_headers = await ratelimit.check(state.cache, p, 0)
+    # TODO(open-question): ASR pricing is not in the PRD. Credits = audio seconds x models.credit_multiplier.
+    estimate = billing.estimate_credits(max(1, round(seconds)), row["credit_multiplier"])
+    hold = billing.reserve_amount(estimate)
+    reservation_id = new_id("resv")
+    async with ratelimit.Concurrency(state.cache, p):
+        async with state.pool.acquire() as conn:
+            try:
+                await billing.reserve(conn, p.org_id, hold, reservation_id)
+            except billing.InsufficientCredits as e:
+                raise ApiError(
+                    402, "insufficient_credits", str(e), "credits_below_reservation", headers=rl_headers
+                ) from e
+        try:
+            result = AsrResponse.model_validate(
+                await _call_worker(
+                    row["endpoint_url"],
+                    InferRequest(
+                        job_id=new_id("job"),
+                        capability="asr",
+                        audio_b64=base64.b64encode(data).decode(),
+                        language=language,
+                    ),
+                )
+            )
+        except BaseException:
+            async with state.pool.acquire() as conn:
+                await billing.release(conn, p.org_id, reservation_id, hold)
+            raise
+        actual = billing.estimate_credits(max(1, round(result.audio_seconds)), row["credit_multiplier"])
+        async with state.pool.acquire() as conn:
+            await billing.settle(
+                conn,
+                p.org_id,
+                reservation_id,
+                hold,
+                actual,
+                billing.Usage(
+                    usage_event_id=new_id("ue"),
+                    api_key_id=p.api_key_id,
+                    idempotency_key=idempotency_key,
+                    capability="asr",
+                    model_id=row["id"],
+                    model_version=result.model_version,
+                    voice_id=None,
+                    characters=len(result.text),
+                    audio_seconds=result.audio_seconds,
+                    compute_ms=result.compute_ms,
+                    request_id=request.state.request_id,
+                    provenance_id=None,
+                    gpu_class=row["gpu_class"],
+                ),
+            )
+    headers = rl_headers | {"X-Model-Version": result.model_version, "X-Credits-Billed": str(min(actual, hold))}
+    if response_format == "text":
+        return Response(result.text, media_type="text/plain; charset=utf-8", headers=headers)
+    if response_format in ("srt", "vtt"):
+        return Response(_captions(result, response_format), media_type="text/plain; charset=utf-8", headers=headers)
+    body: dict[str, Any] = {"text": result.text}
+    if response_format == "verbose_json":
+        body |= {
+            "task": "transcribe",
+            "language": result.language,
+            "duration": result.audio_seconds,
+            "segments": [s.model_dump() for s in result.segments],
+            "words": [w.model_dump() for w in result.words],
+        }
+    return Response(json.dumps(body, ensure_ascii=False), media_type="application/json", headers=headers)

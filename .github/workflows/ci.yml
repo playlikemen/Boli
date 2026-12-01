@@ -30,3 +30,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -f workers/mock/Dockerfile .
       - run: docker build -f apps/inference-gateway/Dockerfile .
+      - run: docker build -f apps/control-api/Dockerfile .

@@ -82,9 +82,9 @@ class Usage:
     audio_seconds: float
     compute_ms: int | None
     request_id: str
-    provenance_id: str
-    disclosure: str
-    watermarked: bool
+    provenance_id: str | None  # None for non-generative capabilities (asr)
+    disclosure: str = "metadata"
+    watermarked: bool = False
     gpu_class: str | None = None
 
 
@@ -130,6 +130,8 @@ async def settle(
                 reserved_amount - actual,
                 reservation_id,
             )
+        if usage.provenance_id is None:
+            return
         await conn.execute(
             """INSERT INTO provenance_records (id, org_id, model_id, model_version, voice_id, disclosure, watermarked)
                VALUES ($1,$2,$3,$4,$5,$6,$7)""",
