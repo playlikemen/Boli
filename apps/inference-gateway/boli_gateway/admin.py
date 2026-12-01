@@ -106,9 +106,7 @@ async def seed(conn: asyncpg.Connection) -> None:
                  credit_multiplier = EXCLUDED.credit_multiplier, status = 'ga'""",
             *(mid, ver, cap, engine, url, gpu, langs, lic, date(2026, 12, 1), mult),
         )
-    await conn.execute(
-        "UPDATE models SET status = 'retired' WHERE NOT (id = ANY($1::text[]))", [m[0] for m in MODELS]
-    )
+    await conn.execute("UPDATE models SET status = 'retired' WHERE NOT (id = ANY($1::text[]))", [m[0] for m in MODELS])
     for vid, name, langs in PRESETS:
         await conn.execute(
             """INSERT INTO voices (id, name, kind, engine, languages, visibility, status)

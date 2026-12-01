@@ -47,8 +47,9 @@ With the OpenAI SDK you already use:
 from openai import OpenAI
 
 boli = OpenAI(base_url="https://boli.campusloop.space/v1", api_key="boli_live_...")
-boli.audio.speech.create(model="boli-flash-1", voice="preset_meera",
-                         input="नमस्ते, आज का lesson शुरू करें।").write_to_file("hello.mp3")
+boli.audio.speech.create(model="boli-flash-1", voice="preset_meera", input="नमस्ते, आज का lesson शुरू करें।").write_to_file(
+    "hello.mp3"
+)
 
 text = boli.audio.transcriptions.create(model="boli-transcribe-1", file=open("lecture.m4a", "rb"))
 print(text.text)
