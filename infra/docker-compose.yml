@@ -32,6 +32,11 @@ services:
     image: boli-transcribe-whisper
     restart: unless-stopped
     environment: { CPU_THREADS: "2", OMP_NUM_THREADS: "2", WEB_CONCURRENCY: "2" }
+  worker-expressive:
+    build: { context: .., dockerfile: workers/expressive-chatterbox/Dockerfile }
+    image: boli-expressive-chatterbox
+    restart: unless-stopped
+    environment: { TORCH_THREADS: "16", OMP_NUM_THREADS: "16", WEB_CONCURRENCY: "1" }
   mock-worker:
     profiles: ["dev"]
     build: { context: .., dockerfile: workers/mock/Dockerfile }

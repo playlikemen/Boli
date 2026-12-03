@@ -18,6 +18,7 @@ type Proof = { provenance: string; billed: string; seconds: string; requestId: s
 export function ReadAlong() {
   const [text, setText] = useState(SAMPLES[0]);
   const [voice, setVoice] = useState<string>("preset_meera");
+  const [model, setModel] = useState<"boli-expressive-1" | "boli-flash-1">("boli-expressive-1");
   const [editing, setEditing] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const [progress, setProgress] = useState(0);
@@ -48,14 +49,14 @@ export function ReadAlong() {
       return;
     }
     setError(null);
-    const key = `${voice}|${text}`;
+    const key = `${model}|${voice}|${text}`;
     let url = cache.current.get(key);
     if (!url) {
       setState("loading");
       const r = await fetch("/api/speech", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "boli-flash-1", voice, input: text }),
+        body: JSON.stringify({ model, voice, input: text }),
       }).catch(() => null);
       if (!r || !r.ok) {
         const j = (await r?.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -127,6 +128,19 @@ export function ReadAlong() {
           {state === "playing" ? <IconStop /> : <IconPlay />}
           {state === "loading" ? "Synthesising..." : state === "playing" ? "Stop" : "Speak it"}
         </button>
+        <fieldset className="inline-flex rounded-full bg-paper-2 p-1 text-sm" aria-label="Model">
+          {([
+            ["boli-expressive-1", "Natural"],
+            ["boli-flash-1", "Fast"],
+          ] as const).map(([id, label]) => (
+            <label key={id} className="cursor-pointer">
+              <input type="radio" name="model" value={id} checked={model === id} onChange={() => setModel(id)} className="peer sr-only" />
+              <span className="block rounded-full px-3 py-1 text-muted transition-colors peer-checked:bg-paper peer-checked:text-ink peer-checked:shadow-[0_1px_3px_rgb(29_25_19/0.15)] peer-focus-visible:outline-2 peer-focus-visible:outline-sindoor">
+                {label}
+              </span>
+            </label>
+          ))}
+        </fieldset>
         <fieldset className="flex flex-wrap gap-1.5" aria-label="Voice">
           {VOICES.slice(0, 4).map((v) => (
             <label key={v.id} className="cursor-pointer">
@@ -154,7 +168,9 @@ export function ReadAlong() {
             200 OK · {proof.seconds}s audio · {proof.billed} credits · <span className="text-ink">{proof.provenance}</span>
           </>
         ) : (
-          "Click the sentence to rewrite it. Runs the real API, billing and provenance path."
+          state === "loading" && model === "boli-expressive-1"
+            ? "Natural voice runs on CPU in this preview: new text takes up to a minute. Samples are instant."
+            : "Click the sentence to rewrite it. Runs the real API, billing and provenance path."
         )}
       </p>
     </div>

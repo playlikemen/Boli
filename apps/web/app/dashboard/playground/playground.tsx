@@ -68,6 +68,7 @@ function Speak() {
     });
   }
   const [voice, setVoice] = useState("preset_meera");
+  const [model, setModel] = useState("boli-expressive-1");
   const [speed, setSpeed] = useState(1);
   const [format, setFormat] = useState("mp3");
   const [busy, setBusy] = useState(false);
@@ -82,7 +83,7 @@ function Speak() {
       const r = await fetch("/api/app/speech", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "boli-flash-1", voice, input: text, speed, response_format: format }),
+        body: JSON.stringify({ model, voice, input: text, speed, response_format: format }),
       });
       if (!r.ok) return setError(await errorMessage(r));
       const meta: Record<string, string> = {};
@@ -113,12 +114,28 @@ function Speak() {
           <button type="submit" disabled={busy || !text.trim()} className="inline-flex items-center gap-2 rounded-lg bg-sindoor px-5 py-2.5 font-medium text-paper hover:bg-sindoor-2 disabled:opacity-60">
             <IconPlay /> {busy ? "Synthesising..." : "Generate"}
           </button>
-          {busy && <span className="text-sm text-muted">CPU inference, a few seconds per sentence.</span>}
+          {busy && (
+            <span className="text-sm text-muted">
+              {model === "boli-expressive-1" ? "Natural voice on CPU: about 30 seconds per sentence." : "A few seconds per sentence."}
+            </span>
+          )}
         </div>
         {error && <p role="alert" className="text-sm text-sindoor">{error}</p>}
       </form>
 
       <div className="space-y-5">
+        <label className="block text-sm font-medium">
+          Model
+          <select value={model} onChange={(e) => setModel(e.target.value)} className={input}>
+            <option value="boli-expressive-1">Natural · boli-expressive-1</option>
+            <option value="boli-flash-1">Fast · boli-flash-1</option>
+          </select>
+          <span className="mt-1 block text-xs font-normal text-muted">
+            {model === "boli-expressive-1"
+              ? "Human-like prosody and real emotional intensity. Hindi plus 22 languages. Watermarked."
+              : "Near-instant, Hindi and English. Flatter delivery."}
+          </span>
+        </label>
         <label className="block text-sm font-medium">
           Voice
           <select value={voice} onChange={(e) => setVoice(e.target.value)} className={input}>
@@ -135,7 +152,7 @@ function Speak() {
             {["mp3", "wav", "opus"].map((f) => <option key={f}>{f}</option>)}
           </select>
         </label>
-        <p className="text-sm text-muted">Model <code className="font-mono text-xs">boli-flash-1</code>. Language is detected from the script.</p>
+        <p className="text-sm text-muted">Language is detected from the script.</p>
       </div>
 
       {clips.length > 0 && (

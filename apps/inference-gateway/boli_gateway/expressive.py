@@ -18,7 +18,7 @@ import asyncio
 import re
 import wave
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from io import BytesIO
 
 SAMPLE_RATE = 24000
@@ -37,6 +37,7 @@ class Style:
     pitch: float = 0.0  # semitones
     gain_db: float = 0.0
     filters: tuple[str, ...] = ()
+    exaggeration: float = 0.5  # emotional intensity for engines with native control (0.5 = neutral)
 
     @property
     def neutral(self) -> bool:
@@ -48,15 +49,17 @@ _PUNCH = ("acompressor=threshold=-20dB:ratio=4:makeup=2",)
 
 STYLES: dict[str, Style] = {
     "normal": Style(),
-    "whispers": Style(speed=0.92, gain_db=-11, filters=_SOFT),
-    "excited": Style(speed=1.12, pitch=1.5, gain_db=2),
-    "happy": Style(speed=1.05, pitch=1.0, gain_db=1),
-    "sad": Style(speed=0.86, pitch=-1.5, gain_db=-4, filters=("lowpass=f=7000",)),
-    "angry": Style(speed=1.08, pitch=-0.5, gain_db=4, filters=_PUNCH),
-    "shouts": Style(speed=1.04, pitch=2.0, gain_db=6, filters=("acompressor=threshold=-18dB:ratio=6:makeup=3",)),
-    "calm": Style(speed=0.92, pitch=-0.5, gain_db=-2),
-    "serious": Style(speed=0.94, pitch=-1.0),
-    "nervous": Style(speed=1.1, pitch=0.8, filters=("vibrato=f=6:d=0.12",)),
+    "whispers": Style(speed=0.92, gain_db=-11, filters=_SOFT, exaggeration=0.3),
+    "excited": Style(speed=1.12, pitch=1.5, gain_db=2, exaggeration=0.9),
+    "happy": Style(speed=1.05, pitch=1.0, gain_db=1, exaggeration=0.7),
+    "sad": Style(speed=0.86, pitch=-1.5, gain_db=-4, filters=("lowpass=f=7000",), exaggeration=0.3),
+    "angry": Style(speed=1.08, pitch=-0.5, gain_db=4, filters=_PUNCH, exaggeration=1.0),
+    "shouts": Style(
+        speed=1.04, pitch=2.0, gain_db=6, filters=("acompressor=threshold=-18dB:ratio=6:makeup=3",), exaggeration=1.1
+    ),
+    "calm": Style(speed=0.92, pitch=-0.5, gain_db=-2, exaggeration=0.3),
+    "serious": Style(speed=0.94, pitch=-1.0, exaggeration=0.35),
+    "nervous": Style(speed=1.1, pitch=0.8, filters=("vibrato=f=6:d=0.12",), exaggeration=0.75),
     "slow": Style(speed=0.8),
     "fast": Style(speed=1.25),
 }
@@ -95,17 +98,19 @@ class Reaction:
 
 
 REACTIONS: dict[str, Reaction] = {
-    "laughs": Reaction("Ha ha ha!", "हा हा हा!", Style(speed=1.2, pitch=2.0, gain_db=1)),
-    "chuckles": Reaction("Heh heh.", "हे हे।", Style(speed=1.15, pitch=1.0, gain_db=-3)),
-    "giggles": Reaction("Hee hee!", "ही ही!", Style(speed=1.25, pitch=3.0, gain_db=-2)),
-    "sighs": Reaction("Haahh...", "हाह्ह...", Style(speed=0.7, pitch=-2.0, gain_db=-8, filters=_SOFT)),
-    "gasps": Reaction("Ah!", "आह!", Style(speed=1.2, pitch=3.0, gain_db=-2)),
+    "laughs": Reaction("Ha ha ha!", "हा हा हा!", Style(speed=1.2, pitch=2.0, gain_db=1, exaggeration=1.0)),
+    "chuckles": Reaction("Heh heh.", "हे हे।", Style(speed=1.15, pitch=1.0, gain_db=-3, exaggeration=0.8)),
+    "giggles": Reaction("Hee hee!", "ही ही!", Style(speed=1.25, pitch=3.0, gain_db=-2, exaggeration=0.9)),
+    "sighs": Reaction(
+        "Haahh...", "हाह्ह...", Style(speed=0.7, pitch=-2.0, gain_db=-8, filters=_SOFT, exaggeration=0.35)
+    ),
+    "gasps": Reaction("Ah!", "आह!", Style(speed=1.2, pitch=3.0, gain_db=-2, exaggeration=0.9)),
     "hmm": Reaction("Hmm...", "हम्म...", Style(speed=0.8, pitch=-1.0, gain_db=-3)),
     "clears throat": Reaction("Ahem.", "अहम्।", Style(pitch=-2.0, gain_db=-2)),
     "um": Reaction("Umm,", "अं...", Style(speed=0.85, gain_db=-4)),
-    "wow": Reaction("Wow!", "वाह!", Style(speed=1.05, pitch=2.0, gain_db=2)),
-    "oh": Reaction("Oh!", "अरे!", Style(speed=1.1, pitch=2.0)),
-    "aww": Reaction("Aww.", "ओह्ह।", Style(speed=0.85, pitch=1.0, gain_db=-2)),
+    "wow": Reaction("Wow!", "वाह!", Style(speed=1.05, pitch=2.0, gain_db=2, exaggeration=0.95)),
+    "oh": Reaction("Oh!", "अरे!", Style(speed=1.1, pitch=2.0, exaggeration=0.8)),
+    "aww": Reaction("Aww.", "ओह्ह।", Style(speed=0.85, pitch=1.0, gain_db=-2, exaggeration=0.6)),
 }
 REACTION_ALIASES = {
     "laugh": "laughs",
@@ -130,6 +135,7 @@ class Speak:
     text: str
     voice: str
     style: Style = field(default_factory=Style)
+    reaction: bool = False  # a spoken interjection from a reaction tag
 
 
 @dataclass(frozen=True)
@@ -193,7 +199,7 @@ def parse(text: str, voice: str, voices: dict[str, str], voice_langs: dict[str, 
             style = STYLES[name]
         elif reaction:
             use_hi = hindi_input and "hi" in voice_langs.get(current, [])
-            segments.append(Speak(reaction.hi if use_hi else reaction.en, current, reaction.style))
+            segments.append(Speak(reaction.hi if use_hi else reaction.en, current, reaction.style, reaction=True))
         elif pause is not None:
             segments.append(Pause(pause))
         elif target:
@@ -205,6 +211,17 @@ def parse(text: str, voice: str, voices: dict[str, str], voice_langs: dict[str, 
 def is_plain(segments: list[Segment], voice: str) -> bool:
     """True when no tag changed anything, so the request can take the single-call fast path."""
     return len(segments) <= 1 and all(isinstance(s, Speak) and s.style.neutral and s.voice == voice for s in segments)
+
+
+def for_native_emotion(style: Style) -> Style:
+    """Style for an engine that renders emotion itself: keep loudness and timbre shaping, drop pitch tricks.
+
+    Pitch shifting is what made tagged speech sound processed; a native engine gets the intensity instead.
+    """
+    keep = tuple(f for f in style.filters if not f.startswith("vibrato"))
+    # Time-stretching a natural voice sounds phasey; only the explicit [slow] and [fast] tags change tempo.
+    speed = style.speed if style in (STYLES["slow"], STYLES["fast"]) else 1.0
+    return Style(speed=speed, gain_db=style.gain_db * 0.5, filters=keep, exaggeration=style.exaggeration)
 
 
 def _filter_chain(style: Style) -> str:
@@ -258,18 +275,61 @@ class Rendered:
     watermarked: bool
 
 
-Synth = Callable[[str, str, float], Awaitable[tuple[bytes, int, str, bool]]]
+def merge_reactions(segments: list[Segment]) -> list[Segment]:
+    """Fold each reaction into the next phrase by the same voice (or the previous one).
+
+    Natural autoregressive engines babble when given a two-word prompt such as "हा हा हा!", so the
+    interjection is spoken as part of a real sentence, with that sentence at the reaction's intensity
+    if it is higher.
+    """
+    out: list[Segment] = list(segments)
+    i = 0
+    while i < len(out):
+        seg = out[i]
+        if not (isinstance(seg, Speak) and seg.reaction):
+            i += 1
+            continue
+        target = next(
+            (j for j in range(i + 1, len(out)) if isinstance(out[j], Speak) and out[j].voice == seg.voice),
+            None,
+        )
+        before = target is None
+        if before:
+            target = next(
+                (j for j in range(i - 1, -1, -1) if isinstance(out[j], Speak) and out[j].voice == seg.voice), None
+            )
+        if target is None:
+            i += 1  # a reaction on its own: nothing to attach it to
+            continue
+        host = out[target]
+        assert isinstance(host, Speak)
+        text = f"{host.text} {seg.text}" if before else f"{seg.text} {host.text}"
+        style = replace(host.style, exaggeration=max(host.style.exaggeration, seg.style.exaggeration))
+        out[target] = Speak(text, host.voice, style)
+        del out[i]
+    return out
 
 
-async def render(segments: list[Segment], synth: Synth, base_speed: float, parallel: int = 3) -> Rendered:
+# (text, voice, speed, exaggeration) -> (wav, compute_ms, model_version, watermarked)
+Synth = Callable[[str, str, float, float | None], Awaitable[tuple[bytes, int, str, bool]]]
+
+
+async def render(
+    segments: list[Segment], synth: Synth, base_speed: float, parallel: int = 3, native_emotion: bool = False
+) -> Rendered:
     """Synthesise every speech segment (bounded parallelism), style it, and join with pauses."""
     gate = asyncio.Semaphore(parallel)
+    if native_emotion:
+        segments = merge_reactions(segments)
 
     async def one(seg: Speak) -> tuple[bytes, int, str, bool]:
+        style = for_native_emotion(seg.style) if native_emotion else seg.style
         async with gate:
-            speed = min(max(base_speed * seg.style.speed, 0.5), 2.0)
-            wav, compute_ms, version, marked = await synth(seg.text, seg.voice, speed)
-        return await _to_pcm(wav, seg.style), compute_ms, version, marked
+            speed = min(max(base_speed * style.speed, 0.5), 2.0)
+            wav, compute_ms, version, marked = await synth(
+                seg.text, seg.voice, speed, style.exaggeration if native_emotion else None
+            )
+        return await _to_pcm(wav, style), compute_ms, version, marked
 
     speech = [s for s in segments if isinstance(s, Speak)]
     results = iter(await asyncio.gather(*(one(s) for s in speech)))

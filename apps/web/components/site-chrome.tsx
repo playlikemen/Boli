@@ -37,7 +37,7 @@ export function SiteFooter() {
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-6 py-10 text-sm text-muted sm:flex-row sm:items-end sm:justify-between">
         <div className="space-y-2">
           <p className="font-display text-2xl text-ink">बोली, आपकी बोली में।</p>
-          <p>MIT licensed. Models: Kokoro-82M (Apache-2.0), Whisper large-v3-turbo via faster-whisper (MIT).</p>
+          <p>MIT licensed. Models: Chatterbox Multilingual (MIT), Kokoro-82M (Apache-2.0), Whisper large-v3-turbo via faster-whisper (MIT).</p>
         </div>
         <nav className="flex gap-5" aria-label="Footer">
           <Link href="/docs" className="hover:text-ink">Docs</Link>

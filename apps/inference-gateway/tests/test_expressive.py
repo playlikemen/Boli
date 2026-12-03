@@ -77,9 +77,33 @@ def test_render_joins_segments_with_pauses() -> None:
             w.writeframes(b"\x10\x00" * int(ex.SAMPLE_RATE * seconds))
         return buf.getvalue()
 
-    async def synth(text: str, voice: str, speed: float) -> tuple[bytes, int, str, bool]:
+    calls: list[tuple[float, float | None]] = []
+
+    async def synth(text: str, voice: str, speed: float, exaggeration: float | None) -> tuple[bytes, int, str, bool]:
+        calls.append((speed, exaggeration))
         return tone(0.5), 10, "mock@1", False
 
     out = asyncio.run(ex.render(parse("a [pause 1s] [excited] b"), synth, 1.0))
     assert 1.9 < out.audio_seconds < 2.2  # 0.5 + 1.0 + seam + 0.5 (pitch shift keeps duration)
     assert out.compute_ms == 20
+    assert calls[1] == (ex.STYLES["excited"].speed, None)  # DSP engine: tempo from the style, no intensity
+
+    calls.clear()
+    asyncio.run(ex.render(parse("a [excited] b [slow] c"), synth, 1.0, native_emotion=True))
+    # Native engine: intensity instead of pitch/tempo tricks; only [slow]/[fast] change tempo.
+    assert calls == [(1.0, 0.5), (1.0, ex.STYLES["excited"].exaggeration), (ex.STYLES["slow"].speed, 0.5)]
+
+
+def test_native_style_drops_pitch() -> None:
+    native = ex.for_native_emotion(ex.STYLES["excited"])
+    assert native.pitch == 0 and native.exaggeration == ex.STYLES["excited"].exaggeration
+
+
+def test_reactions_fold_into_the_next_phrase_for_native_engines() -> None:
+    merged = ex.merge_reactions(parse("वाह [laughs] [whispers] किसी को मत बताना"))
+    speak = [s for s in merged if isinstance(s, ex.Speak)]
+    assert [s.text for s in speak] == ["वाह", "हा हा हा! किसी को मत बताना"]
+    assert speak[1].style.exaggeration == ex.REACTIONS["laughs"].style.exaggeration
+    assert speak[1].style.filters == ex.STYLES["whispers"].filters
+    trailing = ex.merge_reactions(parse("बधाई हो [laughs]"))
+    assert [s.text for s in trailing if isinstance(s, ex.Speak)] == ["बधाई हो हा हा हा!"]

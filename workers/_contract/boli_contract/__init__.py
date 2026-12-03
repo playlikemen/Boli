@@ -20,6 +20,9 @@ class InferParams(BaseModel):
     format: Literal["mp3", "wav", "pcm", "opus"] = "wav"
     speed: float = Field(1.0, ge=0.5, le=2.0)
     seed: int | None = None
+    # Emotional intensity, 0 = flat, 0.5 = neutral, 1+ = very expressive. Engines without native
+    # emotion control ignore it (the gateway shapes their audio instead).
+    exaggeration: float | None = Field(None, ge=0.0, le=1.5)
 
 
 class InferRequest(BaseModel):

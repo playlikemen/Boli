@@ -274,7 +274,9 @@ async def _speak(
             for s in segments
         ]
 
-    async def synth(text: str, voice_id: str, speed: float) -> tuple[bytes, int, str, bool]:
+    native_emotion = model["engine"] == "chatterbox"
+
+    async def synth(text: str, voice_id: str, speed: float, exaggeration: float | None) -> tuple[bytes, int, str, bool]:
         r = InferResponse.model_validate(
             await _call_worker(
                 model["endpoint_url"],
@@ -284,7 +286,13 @@ async def _speak(
                     text=text,
                     language=body.language,
                     voice_ref=VoiceRef(kind="preset", id=voice_id),
-                    params=InferParams(sample_rate=body.sample_rate, format="wav", speed=speed, seed=body.seed),
+                    params=InferParams(
+                        sample_rate=body.sample_rate,
+                        format="wav",
+                        speed=speed,
+                        seed=body.seed,
+                        exaggeration=exaggeration,
+                    ),
                     watermark=True,
                 ),
             )
@@ -307,10 +315,13 @@ async def _speak(
             if expressive.is_plain(segments, body.voice):
                 only = segments[0]
                 assert isinstance(only, expressive.Speak)
-                wav, compute_ms, version, marked = await synth(only.text, body.voice, body.speed)
+                wav, compute_ms, version, marked = await synth(only.text, body.voice, body.speed, None)
                 result = expressive.Rendered(wav, await _wav_seconds(wav), compute_ms, version, marked)
             else:
-                result = await expressive.render(segments, synth, body.speed)
+                # A single CPU worker for the natural model: render its segments one at a time.
+                result = await expressive.render(
+                    segments, synth, body.speed, parallel=1 if native_emotion else 3, native_emotion=native_emotion
+                )
             audio = await transcode(result.wav, body.response_format, body.sample_rate)
         except BaseException:
             async with state.pool.acquire() as conn:

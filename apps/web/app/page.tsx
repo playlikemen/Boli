@@ -128,8 +128,8 @@ export default async function Home() {
                 ))}
               </dl>
               <p className="mt-4 text-sm text-muted">
-                The engine has no emotion model of its own, so Boli shapes pace, pitch and loudness per phrase.
-                Reactions are spoken, not recorded.
+                On boli-expressive-1 tags set the model&apos;s own emotional intensity. On the fast boli-flash-1,
+                Boli shapes pace, pitch and loudness per phrase instead. Reactions are spoken, not recorded.
               </p>
             </div>
             <figure className="lg:sticky lg:top-8">
@@ -233,6 +233,7 @@ export default async function Home() {
                   <tr><th className="py-2 pr-4 font-medium">Boli model</th><th className="py-2 pr-4 font-medium">Engine</th><th className="py-2 font-medium">Weights</th></tr>
                 </thead>
                 <tbody className="divide-y divide-line">
+                  <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-expressive-1</td><td className="py-3 pr-4">Chatterbox Multilingual, 23 languages</td><td className="py-3">MIT</td></tr>
                   <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-flash-1</td><td className="py-3 pr-4">Kokoro-82M</td><td className="py-3">Apache-2.0</td></tr>
                   <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-transcribe-1</td><td className="py-3 pr-4">Whisper large-v3-turbo</td><td className="py-3">MIT</td></tr>
                   <tr className="text-muted"><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-indic-1</td><td className="py-3 pr-4">IndicF5, 11 Indian languages</td><td className="py-3">MIT, coming</td></tr>

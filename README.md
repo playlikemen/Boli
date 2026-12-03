@@ -75,7 +75,7 @@ Direct delivery inline. A delivery tag lasts until the next one or `[normal]`; r
 | Timing | `[short pause]` `[pause]` `[long pause]` `[pause 2s]` `[pause 500ms]` |
 | Speakers | `[voice:meera]` `[voice:arjun]` ... any preset |
 
-`boli-flash-1` has no built-in emotion control, so the gateway renders each tagged phrase with its own pace, pitch, loudness and tone and joins them. Reactions are short spoken interjections, not recordings. The full list is at `GET /v1/expressions`.
+On `boli-expressive-1` tags set the model's own emotional intensity, and reactions are spoken as part of the next sentence. `boli-flash-1` has no emotion control, so the gateway shapes each tagged phrase's pace, pitch and loudness instead. Reactions are spoken interjections, not recordings. The full list is at `GET /v1/expressions`.
 
 ### Hindi numbers
 
@@ -127,7 +127,8 @@ Public ids never expose the engine underneath, so engines can be swapped without
 
 | Boli model | Does | Engine | Weights licence | Runs on |
 |---|---|---|---|---|
-| `boli-flash-1` | Text to speech, Hindi + English, 6 voices | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache-2.0 | CPU |
+| `boli-expressive-1` | Natural, emotional text to speech, Hindi + English + 21 languages, watermarked | [Chatterbox Multilingual](https://huggingface.co/ResembleAI/chatterbox) | MIT | CPU (slow), GPU recommended |
+| `boli-flash-1` | Fast text to speech, Hindi + English, 6 voices | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache-2.0 | CPU |
 | `boli-transcribe-1` | Speech to text, 99 languages, word timings | [Whisper large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo) via faster-whisper | MIT | CPU (int8) |
 | `boli-indic-1` | TTS for 11 Indian languages, voice cloning | [IndicF5](https://huggingface.co/ai4bharat/IndicF5) | MIT | GPU, planned |
 
@@ -175,7 +176,8 @@ apps/web                 Next.js site, auth, dashboard, playground, docs
 apps/control-api         FastAPI: orgs, keys, usage, ledger views (internal)
 apps/inference-gateway   FastAPI: public /v1 API, rate limits, billing, storage
 workers/_contract        /infer request and response schema
-workers/flash-kokoro     Kokoro-82M TTS worker
+workers/flash-kokoro     Kokoro-82M TTS worker (fast)
+workers/expressive-chatterbox  Chatterbox Multilingual TTS worker (natural)
 workers/transcribe-whisper  faster-whisper STT worker
 workers/mock             sine-wave worker for tests, no model needed
 packages/db              SQL migrations, RLS policies, roles

@@ -28,6 +28,7 @@ const TOC = [
   ["speech", "Text to speech"],
   ["expressions", "Expressions"],
   ["normalisation", "Numbers and money"],
+  ["models", "Models"],
   ["voices", "Voices"],
   ["transcription", "Speech to text"],
   ["mcp", "MCP server"],
@@ -113,9 +114,10 @@ client.audio.speech.create(model="boli-flash-1", voice="preset_meera",
             <a className="underline" href="/v1/expressions">GET /v1/expressions</a>.
           </p>
           <p className="text-muted">
-            How it works: <code className="font-mono text-[0.85rem] text-ink">boli-flash-1</code> has no emotion control of its own, so Boli renders each tagged phrase
-            separately with its own pace, pitch, loudness and tone, and joins them. Reactions are short spoken
-            interjections (हा हा हा, हाह्ह), not recordings. Expect expressive, not theatrical.
+            How it works: on <code className="font-mono text-[0.85rem] text-ink">boli-expressive-1</code> a delivery tag sets the model&apos;s own emotional intensity and
+            reactions are spoken as part of the next sentence. <code className="font-mono text-[0.85rem] text-ink">boli-flash-1</code> has no emotion control, so Boli
+            renders each tagged phrase with its own pace, pitch and loudness instead. Reactions are spoken interjections
+            (हा हा हा, हाह्ह), not recordings.
           </p>
 
           <h2 id="normalisation">Numbers and money</h2>
@@ -126,6 +128,17 @@ client.audio.speech.create(model="boli-flash-1", voice="preset_meera",
             like phone numbers are read digit by digit. English-only input is left to the engine. Send 
             <code className="font-mono text-[0.85rem] text-ink">"text_normalization": "off"</code> to disable it.
           </p>
+
+          <h2 id="models">Models</h2>
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-ink/20 text-muted"><tr><th className="py-2 pr-4 font-medium">Model</th><th className="py-2 pr-4 font-medium">Sound</th><th className="py-2 font-medium">Languages</th></tr></thead>
+            <tbody className="divide-y divide-line">
+              <tr><td className="py-2 pr-4 font-mono text-xs">boli-expressive-1</td><td className="py-2 pr-4">Natural, human-like prosody with real emotional intensity. Watermarked. Slower: about 30 s per sentence on the CPU preview.</td><td className="py-2">Hindi, English + 21 more</td></tr>
+              <tr><td className="py-2 pr-4 font-mono text-xs">boli-flash-1</td><td className="py-2 pr-4">Fast and cheap, flatter delivery. Good for bulk and previews.</td><td className="py-2">Hindi, English</td></tr>
+              <tr><td className="py-2 pr-4 font-mono text-xs">boli-transcribe-1</td><td className="py-2 pr-4">Speech to text with word timings.</td><td className="py-2">99 languages</td></tr>
+            </tbody>
+          </table>
+          <p className="text-muted">The same preset voice ids work on both speech models.</p>
 
           <h2 id="voices">Voices</h2>
           <table className="w-full text-left text-sm">

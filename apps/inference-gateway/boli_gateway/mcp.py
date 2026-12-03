@@ -67,6 +67,12 @@ TOOLS: list[dict[str, Any]] = [
                     "description": "Preset voice id from list_voices.",
                     "default": "preset_meera",
                 },
+                "model": {
+                    "type": "string",
+                    "enum": ["boli-expressive-1", "boli-flash-1"],
+                    "default": "boli-expressive-1",
+                    "description": "boli-expressive-1: natural and emotional, slower. boli-flash-1: fast, flatter.",
+                },
                 "speed": {"type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.0},
                 "language": {"type": "string", "enum": ["hi", "en"], "description": "Detected if omitted."},
                 "format": {"type": "string", "enum": ["mp3", "wav", "opus"], "default": "mp3"},
@@ -160,7 +166,7 @@ def register(app: FastAPI, deps: Deps) -> None:
         if name == "text_to_speech":
             fmt = args.get("format", "mp3")
             body = {
-                "model": "boli-flash-1",
+                "model": args.get("model") or "boli-expressive-1",
                 "input": args.get("text", ""),
                 "voice": args.get("voice") or "preset_meera",
                 "speed": args.get("speed", 1.0),
