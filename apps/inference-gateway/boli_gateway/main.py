@@ -223,6 +223,10 @@ async def _preset_voices(org_id: str) -> tuple[dict[str, str], dict[str, list[st
     return lookup, {r["id"]: list(r["languages"]) for r in rows}
 
 
+# qwen3 is absent on purpose: the 0.6B checkpoint ignores style instructions.
+NATIVE_EMOTION_ENGINES = frozenset({"chatterbox", "parler"})
+
+
 async def _speak(
     p: Principal, body: SpeechRequest, request_id: str, idempotency_key: str | None
 ) -> tuple[bytes, dict[str, str]]:
@@ -274,7 +278,8 @@ async def _speak(
             for s in segments
         ]
 
-    native_emotion = model["engine"] == "chatterbox"
+    # Engines that render emotion themselves get the tag's intensity instead of pitch and tempo shaping.
+    native_emotion = model["engine"] in NATIVE_EMOTION_ENGINES
 
     async def synth(text: str, voice_id: str, speed: float, exaggeration: float | None) -> tuple[bytes, int, str, bool]:
         r = InferResponse.model_validate(

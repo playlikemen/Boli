@@ -37,6 +37,16 @@ services:
     image: boli-expressive-chatterbox
     restart: unless-stopped
     environment: { TORCH_THREADS: "16", OMP_NUM_THREADS: "16", WEB_CONCURRENCY: "1" }
+  worker-global:
+    build: { context: .., dockerfile: workers/global-qwen3/Dockerfile }
+    image: boli-global-qwen3
+    restart: unless-stopped
+    environment: { TORCH_THREADS: "12", OMP_NUM_THREADS: "12", WEB_CONCURRENCY: "1" }
+  worker-lite:
+    build: { context: .., dockerfile: workers/lite-kitten/Dockerfile }
+    image: boli-lite-kitten
+    restart: unless-stopped
+    environment: { WEB_CONCURRENCY: "4" }
   mock-worker:
     profiles: ["dev"]
     build: { context: .., dockerfile: workers/mock/Dockerfile }

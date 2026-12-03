@@ -21,6 +21,8 @@ from .ids import new_id
 ALL_SCOPES = ["speech:write", "transcribe:write", "voices:read", "voices:write", "usage:read"]
 FLASH = os.environ.get("ENDPOINT_FLASH", "http://worker-flash:9000")
 TRANSCRIBE = os.environ.get("ENDPOINT_TRANSCRIBE", "http://worker-transcribe:9000")
+GLOBAL = os.environ.get("ENDPOINT_GLOBAL", "http://worker-global:9000")
+LITE = os.environ.get("ENDPOINT_LITE", "http://worker-lite:9000")
 EXPRESSIVE = os.environ.get("ENDPOINT_EXPRESSIVE", "http://worker-expressive:9000")
 CHATTERBOX_LANGS = "hi en ar da de el es fi fr he it ja ko ms nl no pl pt ru sv sw tr zh".split()
 INDIC = os.environ.get("ENDPOINT_INDIC")  # IndicF5 weights are gated; unset until a worker exists
@@ -29,6 +31,20 @@ INDIC = os.environ.get("ENDPOINT_INDIC")  # IndicF5 weights are gated; unset unt
 MODELS = [
     ("boli-flash-1", "2026-12-01", "tts", "kokoro", FLASH, "cpu", ["hi", "en"], "Apache-2.0", 1.0),
     # Natural, emotional speech. TODO(open-question): multiplier once cost per character is measured on GPU.
+    # Ten world languages (no Hindi). TODO(open-question): multiplier once cost per character is measured on GPU.
+    (
+        "boli-global-1",
+        "2026-12-04",
+        "tts",
+        "qwen3",
+        GLOBAL,
+        "cpu",
+        "zh en ja ko de fr ru pt es it".split(),
+        "Apache-2.0",
+        1.0,
+    ),
+    # Tiny English engine, near-instant on CPU.
+    ("boli-lite-1", "2026-12-04", "tts", "kitten", LITE, "cpu", ["en"], "Apache-2.0", 1.0),
     ("boli-expressive-1", "2026-12-04", "tts", "chatterbox", EXPRESSIVE, "cpu", CHATTERBOX_LANGS, "MIT", 1.0),
     # TODO(open-question): ASR pricing is not in the PRD; 15 credits per audio second = the 900 chars/min equivalence.
     ("boli-transcribe-1", "2026-12-01", "asr", "faster-whisper", TRANSCRIBE, "cpu", ["hi", "en", "multi"], "MIT", 15.0),

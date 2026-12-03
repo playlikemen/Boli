@@ -235,6 +235,8 @@ export default async function Home() {
                 <tbody className="divide-y divide-line">
                   <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-expressive-1</td><td className="py-3 pr-4">Chatterbox Multilingual, 23 languages</td><td className="py-3">MIT</td></tr>
                   <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-flash-1</td><td className="py-3 pr-4">Kokoro-82M</td><td className="py-3">Apache-2.0</td></tr>
+                  <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-global-1</td><td className="py-3 pr-4">Qwen3-TTS 0.6B, 10 languages</td><td className="py-3">Apache-2.0</td></tr>
+                  <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-lite-1</td><td className="py-3 pr-4">Kitten TTS nano</td><td className="py-3">Apache-2.0</td></tr>
                   <tr><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-transcribe-1</td><td className="py-3 pr-4">Whisper large-v3-turbo</td><td className="py-3">MIT</td></tr>
                   <tr className="text-muted"><td className="py-3 pr-4 font-mono text-[0.85rem]">boli-indic-1</td><td className="py-3 pr-4">IndicF5, 11 Indian languages</td><td className="py-3">MIT, coming</td></tr>
                 </tbody>

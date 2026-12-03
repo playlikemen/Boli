@@ -135,10 +135,12 @@ client.audio.speech.create(model="boli-flash-1", voice="preset_meera",
             <tbody className="divide-y divide-line">
               <tr><td className="py-2 pr-4 font-mono text-xs">boli-expressive-1</td><td className="py-2 pr-4">Natural, human-like prosody with real emotional intensity. Watermarked. Slower: about 30 s per sentence on the CPU preview.</td><td className="py-2">Hindi, English + 21 more</td></tr>
               <tr><td className="py-2 pr-4 font-mono text-xs">boli-flash-1</td><td className="py-2 pr-4">Fast and cheap, flatter delivery. Good for bulk and previews.</td><td className="py-2">Hindi, English</td></tr>
+              <tr><td className="py-2 pr-4 font-mono text-xs">boli-global-1</td><td className="py-2 pr-4">Natural speech for world languages. Slow on the CPU preview.</td><td className="py-2">en, zh, ja, ko, de, fr, ru, pt, es, it</td></tr>
+              <tr><td className="py-2 pr-4 font-mono text-xs">boli-lite-1</td><td className="py-2 pr-4">Tiny and very fast, English only.</td><td className="py-2">English</td></tr>
               <tr><td className="py-2 pr-4 font-mono text-xs">boli-transcribe-1</td><td className="py-2 pr-4">Speech to text with word timings.</td><td className="py-2">99 languages</td></tr>
             </tbody>
           </table>
-          <p className="text-muted">The same preset voice ids work on both speech models.</p>
+          <p className="text-muted">The same preset voice ids work on every speech model. Text in a language the model cannot speak returns 422 unsupported_language.</p>
 
           <h2 id="voices">Voices</h2>
           <table className="w-full text-left text-sm">

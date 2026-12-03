@@ -116,7 +116,9 @@ function Speak() {
           </button>
           {busy && (
             <span className="text-sm text-muted">
-              {model === "boli-expressive-1" ? "Natural voice on CPU: about 30 seconds per sentence." : "A few seconds per sentence."}
+              {model === "boli-expressive-1" || model === "boli-global-1"
+                ? "Natural voice on CPU: 30-60 seconds per sentence."
+                : "A few seconds per sentence."}
             </span>
           )}
         </div>
@@ -129,11 +131,11 @@ function Speak() {
           <select value={model} onChange={(e) => setModel(e.target.value)} className={input}>
             <option value="boli-expressive-1">Natural · boli-expressive-1</option>
             <option value="boli-flash-1">Fast · boli-flash-1</option>
+            <option value="boli-global-1">World languages · boli-global-1</option>
+            <option value="boli-lite-1">Lite English · boli-lite-1</option>
           </select>
           <span className="mt-1 block text-xs font-normal text-muted">
-            {model === "boli-expressive-1"
-              ? "Human-like prosody and real emotional intensity. Hindi plus 22 languages. Watermarked."
-              : "Near-instant, Hindi and English. Flatter delivery."}
+            {MODEL_NOTES[model]}
           </span>
         </label>
         <label className="block text-sm font-medium">
@@ -305,6 +307,13 @@ function Transcribe() {
     </div>
   );
 }
+
+const MODEL_NOTES: Record<string, string> = {
+  "boli-expressive-1": "Human-like prosody and real emotional intensity. Hindi plus 22 languages. Watermarked.",
+  "boli-flash-1": "Near-instant, Hindi and English. Flatter delivery.",
+  "boli-global-1": "Natural speech in 10 world languages (English, Chinese, Japanese, Korean, European). No Hindi. Slow on CPU.",
+  "boli-lite-1": "Tiny English engine, about a second per sentence. No Hindi.",
+};
 
 export function Playground() {
   const [tab, setTab] = useState<"speak" | "transcribe">("speak");

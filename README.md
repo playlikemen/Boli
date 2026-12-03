@@ -128,6 +128,8 @@ Public ids never expose the engine underneath, so engines can be swapped without
 | Boli model | Does | Engine | Weights licence | Runs on |
 |---|---|---|---|---|
 | `boli-expressive-1` | Natural, emotional text to speech, Hindi + English + 21 languages, watermarked | [Chatterbox Multilingual](https://huggingface.co/ResembleAI/chatterbox) | MIT | CPU (slow), GPU recommended |
+| `boli-global-1` | Natural text to speech in 10 world languages (no Hindi) | [Qwen3-TTS 0.6B CustomVoice](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice) | Apache-2.0 | CPU (slow), GPU recommended |
+| `boli-lite-1` | Tiny, fast English text to speech | [Kitten TTS nano 0.8](https://huggingface.co/KittenML/kitten-tts-nano-0.8-fp32) | Apache-2.0 | CPU |
 | `boli-flash-1` | Fast text to speech, Hindi + English, 6 voices | [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | Apache-2.0 | CPU |
 | `boli-transcribe-1` | Speech to text, 99 languages, word timings | [Whisper large-v3-turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo) via faster-whisper | MIT | CPU (int8) |
 | `boli-indic-1` | TTS for 11 Indian languages, voice cloning | [IndicF5](https://huggingface.co/ai4bharat/IndicF5) | MIT | GPU, planned |
@@ -178,6 +180,8 @@ apps/inference-gateway   FastAPI: public /v1 API, rate limits, billing, storage
 workers/_contract        /infer request and response schema
 workers/flash-kokoro     Kokoro-82M TTS worker (fast)
 workers/expressive-chatterbox  Chatterbox Multilingual TTS worker (natural)
+workers/global-qwen3     Qwen3-TTS worker (world languages)
+workers/lite-kitten      Kitten TTS worker (tiny English)
 workers/transcribe-whisper  faster-whisper STT worker
 workers/mock             sine-wave worker for tests, no model needed
 packages/db              SQL migrations, RLS policies, roles

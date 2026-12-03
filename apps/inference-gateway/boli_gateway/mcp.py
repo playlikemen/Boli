@@ -69,9 +69,12 @@ TOOLS: list[dict[str, Any]] = [
                 },
                 "model": {
                     "type": "string",
-                    "enum": ["boli-expressive-1", "boli-flash-1"],
+                    "enum": ["boli-expressive-1", "boli-flash-1", "boli-global-1", "boli-lite-1"],
                     "default": "boli-expressive-1",
-                    "description": "boli-expressive-1: natural and emotional, slower. boli-flash-1: fast, flatter.",
+                    "description": (
+                        "boli-expressive-1: natural and emotional, slower. boli-flash-1: fast, flatter. "
+                        "boli-global-1: 10 world languages, no Hindi. boli-lite-1: tiny, English only."
+                    ),
                 },
                 "speed": {"type": "number", "minimum": 0.5, "maximum": 2.0, "default": 1.0},
                 "language": {"type": "string", "enum": ["hi", "en"], "description": "Detected if omitted."},
