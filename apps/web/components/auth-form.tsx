@@ -48,7 +48,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         )}
         <label className="block text-sm font-medium">
           Email
-          <input name="email" type="email" required autoComplete="email" className={field} placeholder="you@school.in" />
+          <input name="email" type="email" required autoComplete="email" className={field} placeholder="you@example.com" />
         </label>
         <label className="block text-sm font-medium">
           Password
