@@ -45,9 +45,12 @@ def hash_key(secret: str) -> bytes:
 
 async def authenticate(request: Request, pool: asyncpg.Pool, cache: Redis) -> Principal:
     header = request.headers.get("authorization", "")
-    if not header.lower().startswith("bearer "):
+    if header.lower().startswith("bearer "):
+        secret = header[7:].strip()
+    elif request.headers.get("x-api-key"):  # for clients that can only set a custom header (some MCP hosts)
+        secret = request.headers["x-api-key"].strip()
+    else:
         raise ApiError(401, "authentication_error", "Missing bearer API key.", "missing_api_key")
-    secret = header[7:].strip()
     if settings.studio_service_token and hmac.compare_digest(secret, settings.studio_service_token):
         return await _studio(request, pool, secret)
     if not secret.startswith(("boli_live_", "boli_test_")):

@@ -2,8 +2,10 @@
 
 import asyncio
 import base64
+import io
 import json
 import time
+import wave
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
@@ -13,14 +15,15 @@ import boli_billing as billing
 import httpx
 import structlog
 from boli_contract import RETRYABLE, AsrResponse, InferParams, InferRequest, InferResponse, VoiceRef
+from boli_textnorm import normalize_hi
 from fastapi import FastAPI, File, Form, Header, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
 
-from . import ratelimit
+from . import expressive, mcp, ratelimit
 from .audio import CONTENT_TYPES, probe_seconds, transcode
-from .auth import authenticate, require_scope
+from .auth import Principal, authenticate, require_scope
 from .config import settings
 from .errors import ApiError, api_error_handler, unhandled_handler, validation_handler
 from .ids import new_id
@@ -177,6 +180,7 @@ class SpeechRequest(BaseModel):
     speed: float = Field(1.0, ge=0.5, le=2.0)
     seed: int | None = None
     disclosure: Literal["metadata", "audible", "both"] = "metadata"
+    text_normalization: Literal["auto", "off"] = "auto"  # spell out Hindi numbers, ₹, %, times
     metadata: dict[str, Any] | None = None
 
 
@@ -206,13 +210,23 @@ async def _call_worker(endpoint: str, req: InferRequest) -> dict[str, Any]:
     raise last
 
 
-@app.post("/v1/audio/speech")
-async def speech(
-    body: SpeechRequest,
-    request: Request,
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
-) -> Response:
-    p = await authenticate(request, state.pool, state.cache)
+async def _preset_voices(org_id: str) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """Preset voices a tag like [voice:arjun] may switch to: lookup map and languages per voice."""
+    rows = await _org_conn_fetch(
+        org_id,
+        "SELECT id, name, languages FROM voices WHERE kind = 'preset' AND status = 'ready' AND revoked_at IS NULL",
+    )
+    lookup: dict[str, str] = {}
+    for r in rows:
+        lookup[r["id"].lower()] = r["id"]
+        lookup[r["name"].lower()] = r["id"]
+    return lookup, {r["id"]: list(r["languages"]) for r in rows}
+
+
+async def _speak(
+    p: Principal, body: SpeechRequest, request_id: str, idempotency_key: str | None
+) -> tuple[bytes, dict[str, str]]:
+    """Synthesise, bill and record provenance. Shared by /v1/audio/speech and the MCP server."""
     require_scope(p, "speech:write")
     chars = len(body.input)
     if chars > plan_for(p.plan).max_chars_per_request:
@@ -243,6 +257,40 @@ async def speech(
                 409, "idempotency_conflict", "This Idempotency-Key was already used.", "idempotency_key_used"
             )
 
+    # Expression tags ([excited], [laughs], [pause 1s], [voice:arjun]) split the input into styled segments.
+    segments: list[expressive.Segment] = [expressive.Speak(body.input, body.voice)]
+    if "[" in body.input:
+        lookup, langs = await _preset_voices(p.org_id)
+        segments = expressive.parse(body.input, body.voice, lookup, langs)
+        if not segments:
+            raise ApiError(400, "invalid_request_error", "Input has no text to speak.", "empty_input", "input")
+        if len(segments) > expressive.MAX_SEGMENTS:
+            raise ApiError(
+                400, "invalid_request_error", f"At most {expressive.MAX_SEGMENTS} tagged segments.", "too_many_tags"
+            )
+    if body.text_normalization == "auto":
+        segments = [
+            expressive.Speak(normalize_hi(s.text), s.voice, s.style) if isinstance(s, expressive.Speak) else s
+            for s in segments
+        ]
+
+    async def synth(text: str, voice_id: str, speed: float) -> tuple[bytes, int, str, bool]:
+        r = InferResponse.model_validate(
+            await _call_worker(
+                model["endpoint_url"],
+                InferRequest(
+                    job_id=new_id("job"),
+                    capability="tts",
+                    text=text,
+                    language=body.language,
+                    voice_ref=VoiceRef(kind="preset", id=voice_id),
+                    params=InferParams(sample_rate=body.sample_rate, format="wav", speed=speed, seed=body.seed),
+                    watermark=True,
+                ),
+            )
+        )
+        return base64.b64decode(r.audio_b64), r.compute_ms, r.model_version, r.watermarked
+
     rl_headers = await ratelimit.check(state.cache, p, chars)
     estimate = billing.estimate_credits(chars, model["credit_multiplier"])
     hold = billing.reserve_amount(estimate)
@@ -256,23 +304,14 @@ async def speech(
                     402, "insufficient_credits", str(e), "credits_below_reservation", headers=rl_headers
                 ) from e
         try:
-            result = InferResponse.model_validate(
-                await _call_worker(
-                    model["endpoint_url"],
-                    InferRequest(
-                        job_id=new_id("job"),
-                        capability="tts",
-                        text=body.input,
-                        language=body.language,
-                        voice_ref=VoiceRef(kind="preset", id=body.voice),
-                        params=InferParams(
-                            sample_rate=body.sample_rate, format="wav", speed=body.speed, seed=body.seed
-                        ),
-                        watermark=True,
-                    ),
-                )
-            )
-            audio = await transcode(base64.b64decode(result.audio_b64), body.response_format, body.sample_rate)
+            if expressive.is_plain(segments, body.voice):
+                only = segments[0]
+                assert isinstance(only, expressive.Speak)
+                wav, compute_ms, version, marked = await synth(only.text, body.voice, body.speed)
+                result = expressive.Rendered(wav, await _wav_seconds(wav), compute_ms, version, marked)
+            else:
+                result = await expressive.render(segments, synth, body.speed)
+            audio = await transcode(result.wav, body.response_format, body.sample_rate)
         except BaseException:
             async with state.pool.acquire() as conn:
                 await billing.release(conn, p.org_id, reservation_id, hold)
@@ -296,7 +335,7 @@ async def speech(
                     characters=chars,
                     audio_seconds=result.audio_seconds,
                     compute_ms=result.compute_ms,
-                    request_id=request.state.request_id,
+                    request_id=request_id,
                     provenance_id=provenance_id,
                     disclosure=disclosure,
                     watermarked=result.watermarked,
@@ -304,18 +343,35 @@ async def speech(
                 ),
             )
             remaining = await billing.available(conn, p.org_id)
-    return Response(
-        audio,
-        media_type=CONTENT_TYPES[body.response_format],
-        headers=rl_headers
-        | {
-            "X-Model-Version": result.model_version,
-            "X-Audio-Seconds": f"{result.audio_seconds:.2f}",
-            "X-Characters-Billed": str(estimate),
-            "X-Credits-Remaining": str(remaining),
-            "X-Provenance-Id": provenance_id,
-        },
-    )
+    return audio, rl_headers | {
+        "X-Model-Version": result.model_version,
+        "X-Audio-Seconds": f"{result.audio_seconds:.2f}",
+        "X-Characters-Billed": str(estimate),
+        "X-Credits-Remaining": str(remaining),
+        "X-Provenance-Id": provenance_id,
+    }
+
+
+async def _wav_seconds(wav: bytes) -> float:
+    with wave.open(io.BytesIO(wav)) as w:
+        return round(w.getnframes() / w.getframerate(), 3)
+
+
+@app.post("/v1/audio/speech")
+async def speech(
+    body: SpeechRequest,
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response:
+    p = await authenticate(request, state.pool, state.cache)
+    audio, headers = await _speak(p, body, request.state.request_id, idempotency_key)
+    return Response(audio, media_type=CONTENT_TYPES[body.response_format], headers=headers)
+
+
+@app.get("/v1/expressions")
+async def expressions() -> dict[str, object]:
+    """Supported inline tags. Public, no auth: the docs and playground render from it."""
+    return expressive.catalogue()
 
 
 # ---------- transcription (F-113) ----------
@@ -342,18 +398,11 @@ def _captions(result: AsrResponse, fmt: str) -> str:
     return "\n".join(lines)
 
 
-@app.post("/v1/audio/transcriptions", response_model=None)
-async def transcriptions(
-    request: Request,
-    file: Annotated[UploadFile, File()],
-    model: Annotated[str, Form()] = "boli-transcribe-1",
-    language: Annotated[str | None, Form()] = None,
-    response_format: Annotated[Literal["json", "text", "verbose_json", "srt", "vtt"], Form()] = "json",
-    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
-) -> Response | dict[str, Any]:
-    p = await authenticate(request, state.pool, state.cache)
+async def _transcribe(
+    p: Principal, data: bytes, model: str, language: str | None, request_id: str, idempotency_key: str | None
+) -> tuple[AsrResponse, dict[str, str]]:
+    """Transcribe, bill per audio second. Shared by /v1/audio/transcriptions and the MCP server."""
     require_scope(p, "transcribe:write")
-    data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise ApiError(413, "payload_too_large", "Audio file exceeds 25 MB.", "file_too_large", "file")
     model_id = MODEL_ALIASES.get(model, model)
@@ -419,12 +468,26 @@ async def transcriptions(
                     characters=len(result.text),
                     audio_seconds=result.audio_seconds,
                     compute_ms=result.compute_ms,
-                    request_id=request.state.request_id,
+                    request_id=request_id,
                     provenance_id=None,
                     gpu_class=row["gpu_class"],
                 ),
             )
-    headers = rl_headers | {"X-Model-Version": result.model_version, "X-Credits-Billed": str(min(actual, hold))}
+    return result, rl_headers | {"X-Model-Version": result.model_version, "X-Credits-Billed": str(min(actual, hold))}
+
+
+@app.post("/v1/audio/transcriptions", response_model=None)
+async def transcriptions(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    model: Annotated[str, Form()] = "boli-transcribe-1",
+    language: Annotated[str | None, Form()] = None,
+    response_format: Annotated[Literal["json", "text", "verbose_json", "srt", "vtt"], Form()] = "json",
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> Response | dict[str, Any]:
+    p = await authenticate(request, state.pool, state.cache)
+    data = await file.read(MAX_UPLOAD_BYTES + 1)
+    result, headers = await _transcribe(p, data, model, language, request.state.request_id, idempotency_key)
     if response_format == "text":
         return Response(result.text, media_type="text/plain; charset=utf-8", headers=headers)
     if response_format in ("srt", "vtt"):
@@ -439,3 +502,57 @@ async def transcriptions(
             "words": [w.model_dump() for w in result.words],
         }
     return Response(json.dumps(body, ensure_ascii=False), media_type="application/json", headers=headers)
+
+
+# ---------- MCP server ----------
+
+
+async def _mcp_speak(p: Principal, body: dict[str, Any], request_id: str) -> tuple[bytes, dict[str, str]]:
+    return await _speak(p, SpeechRequest.model_validate(body), request_id, None)
+
+
+async def _mcp_transcribe(p: Principal, data: bytes, language: str | None, request_id: str) -> dict[str, Any]:
+    result, _ = await _transcribe(p, data, "boli-transcribe-1", language, request_id, None)
+    verbose = {
+        "text": result.text,
+        "language": result.language,
+        "duration": result.audio_seconds,
+        "segments": [s.model_dump() for s in result.segments],
+    }
+    return {"text": result.text, "srt": _captions(result, "srt"), "vtt": _captions(result, "vtt"), "json": verbose}
+
+
+async def _mcp_voices(p: Principal) -> list[dict[str, Any]]:
+    require_scope(p, "voices:read")
+    rows = await _org_conn_fetch(
+        p.org_id,
+        "SELECT id, name, kind, languages FROM voices WHERE revoked_at IS NULL AND status = 'ready' ORDER BY id",
+    )
+    return [dict(r) for r in rows]
+
+
+async def _mcp_credits(p: Principal) -> dict[str, Any]:
+    require_scope(p, "usage:read")
+    async with state.pool.acquire() as conn:
+        return {
+            "balance": await billing.available(conn, p.org_id),
+            "reserved": await billing.reserved(conn, p.org_id),
+            "plan": p.plan,
+        }
+
+
+async def _mcp_auth(request: Request) -> Principal:
+    return await authenticate(request, state.pool, state.cache)
+
+
+mcp.register(
+    app,
+    mcp.Deps(
+        authenticate=_mcp_auth,
+        speak=_mcp_speak,
+        transcribe=_mcp_transcribe,
+        voices=_mcp_voices,
+        credits=_mcp_credits,
+        http=lambda: state.http,
+    ),
+)

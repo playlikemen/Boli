@@ -42,6 +42,22 @@ const SRT = `1
 00:00:03,120 --> 00:00:06,480
 पहला law inertia के बारे में है।`;
 
+const TAGGED = `नमस्ते! [excited] आज का result आ गया है,
+₹1,250 की scholarship मिली! [laughs]
+[pause 1s] [whispers] पर अभी किसी को मत बताना।
+[normal] [voice:arjun] अरे वाह, बधाई हो! [sighs]
+काश मुझे भी मिलती।`;
+
+const TAG_GROUPS: [string, string][] = [
+  ["Delivery", "[excited] [happy] [whispers] [sad] [angry] [shouts] [calm] [serious] [nervous] [slow] [fast]"],
+  ["Reactions", "[laughs] [chuckles] [giggles] [sighs] [gasps] [hmm] [clears throat] [um] [wow] [oh] [aww]"],
+  ["Timing", "[short pause] [pause] [long pause] [pause 2s] [pause 500ms]"],
+  ["Speakers", "[voice:meera] [voice:arjun] [voice:kavya] ... switch mid-script"],
+];
+
+const MCP_CLAUDE = `claude mcp add --transport http boli ${API_BASE}/mcp \\
+  --header "Authorization: Bearer $BOLI_API_KEY"`;
+
 const PAPERWORK: [string, string, string][] = [
   ["Provenance", "X-Provenance-Id", "Every clip gets a permanent record of the model, version, voice and disclosure that made it."],
   ["Disclosure", "disclosure: metadata | audible | both", "Choose how a clip declares it is synthetic. Cloned real voices are forced to include an audible notice."],
@@ -95,6 +111,46 @@ export default async function Home() {
         </section>
 
         <section className="mx-auto max-w-6xl px-6 py-24">
+          <div className="grid gap-12 lg:grid-cols-[1fr_1fr] lg:items-start">
+            <div>
+              <h2 className="font-display text-[clamp(1.8rem,3.2vw,2.6rem)] leading-tight">Direct the delivery, inline.</h2>
+              <p className="mt-4 max-w-[46ch] leading-relaxed text-muted">
+                Write the emotion where it happens. Tags change how the next words are spoken, drop in a laugh or a
+                sigh, hold a pause, or hand the line to a second voice. Numbers, rupees and clock times are read the
+                way a Hindi speaker says them.
+              </p>
+              <dl className="mt-8 divide-y divide-line border-y border-line">
+                {TAG_GROUPS.map(([group, tags]) => (
+                  <div key={group} className="grid gap-1 py-4 sm:grid-cols-[6.5rem_1fr] sm:gap-4">
+                    <dt className="font-semibold">{group}</dt>
+                    <dd className="font-mono text-[0.8rem] leading-relaxed text-sindoor">{tags}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-4 text-sm text-muted">
+                The engine has no emotion model of its own, so Boli shapes pace, pitch and loudness per phrase.
+                Reactions are spoken, not recorded.
+              </p>
+            </div>
+            <figure className="lg:sticky lg:top-8">
+              <figcaption className="mb-2 text-sm text-muted">One request, two voices, four moods</figcaption>
+              <pre className="whitespace-pre-wrap rounded-xl bg-ink p-6 font-display text-[1.2rem] leading-relaxed text-paper">
+                {TAGGED.split(/(\[[^\]]+\])/).map((part, i) =>
+                  part.startsWith("[") ? (
+                    <span key={i} className="font-mono text-[0.8em] text-haldi">{part}</span>
+                  ) : (
+                    part
+                  ),
+                )}
+              </pre>
+              <Link href="/sign-up" className="mt-4 inline-flex items-center gap-2 font-medium text-sindoor hover:text-sindoor-2">
+                Try it in the playground <IconArrow />
+              </Link>
+            </figure>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-6 pb-24">
           <div className="grid gap-12 lg:grid-cols-[0.8fr_1.2fr]">
             <div>
               <h2 className="font-display text-[clamp(1.8rem,3.2vw,2.6rem)] leading-tight">Every clip carries its paperwork.</h2>
@@ -134,6 +190,30 @@ export default async function Home() {
           </div>
         </section>
 
+        <section className="border-b border-line">
+          <div className="mx-auto grid max-w-6xl gap-12 px-6 py-24 lg:grid-cols-2">
+            <div>
+              <h2 className="font-display text-[clamp(1.8rem,3.2vw,2.6rem)] leading-tight">Give your agent a voice.</h2>
+              <p className="mt-4 max-w-[44ch] leading-relaxed text-muted">
+                Boli is also an MCP server. Claude, Cursor, Codex or any MCP client can speak text, transcribe a
+                recording, list voices and check credits with the same key and the same billing as the API.
+              </p>
+              <ul className="mt-6 space-y-1.5 font-mono text-[0.85rem]">
+                <li>text_to_speech</li>
+                <li>transcribe_audio</li>
+                <li>list_voices · list_expression_tags · get_credits</li>
+              </ul>
+            </div>
+            <div className="space-y-6">
+              <Code label="Claude Code">{MCP_CLAUDE}</Code>
+              <p className="text-sm text-muted">
+                Any other client: server URL <code className="font-mono text-ink">{API_BASE}/mcp</code>, header{" "}
+                <code className="font-mono text-ink">Authorization: Bearer boli_live_...</code>
+              </p>
+            </div>
+          </div>
+        </section>
+
         <section className="mx-auto max-w-6xl px-6 py-24">
           <div className="grid gap-12 lg:grid-cols-[1fr_1fr]">
             <div>
@@ -159,7 +239,7 @@ export default async function Home() {
                 </tbody>
               </table>
               <pre className="overflow-x-auto rounded-xl bg-paper-2 p-5 font-mono text-[0.82rem] leading-relaxed">{`git clone ${REPO_URL}
-cp infra/.env.example infra/.env   # fill in secrets
+./infra/scripts/init-env.sh   # random secrets
 ./infra/scripts/deploy.sh`}</pre>
             </div>
           </div>

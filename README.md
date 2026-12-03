@@ -25,6 +25,9 @@ Teams publishing Hindi and Hinglish audio choose between hiring voice artists, p
 - **Open weights only.** Every model in production is Apache-2.0 or MIT. No non-commercial weights, no AGPL code.
 - **Paperwork built in.** Every clip gets a provenance record and a disclosure mode. Cloned voices cannot go live without verified consent; the database refuses it. Built for India's 2026 IT Rules on synthetic media.
 - **Honest billing.** An append-only credit ledger with reserve, commit and release. Out of credits is a `402`, never a surprise bill.
+- **Expressive by tag.** `[excited]`, `[whispers]`, `[laughs]`, `[sighs]`, `[pause 1s]`, `[voice:arjun]` inline in the text.
+- **Reads numbers like a Hindi speaker.** `₹1,250` becomes एक हज़ार दो सौ पचास रुपये, `10:30 बजे` becomes साढ़े दस बजे.
+- **An MCP server too.** Claude, Cursor, Codex and other agents can speak and transcribe with your API key.
 - **No GPU required.** The default models run on CPU. A laptop is enough to try it.
 
 ## Quickstart (hosted demo)
@@ -56,6 +59,36 @@ print(text.text)
 ```
 
 Transcriptions also return `srt`, `vtt` and `verbose_json` (segments and word timings).
+
+### Expression tags
+
+Direct delivery inline. A delivery tag lasts until the next one or `[normal]`; reactions and pauses go where you put them.
+
+```text
+नमस्ते! [excited] आज का result आ गया है! [laughs] [pause 1s] [whispers] किसी को मत बताना। [normal] [voice:arjun] अरे वाह, बधाई हो!
+```
+
+| Kind | Tags |
+|---|---|
+| Delivery | `[excited]` `[happy]` `[whispers]` `[sad]` `[angry]` `[shouts]` `[calm]` `[serious]` `[nervous]` `[slow]` `[fast]` `[normal]` |
+| Reactions | `[laughs]` `[chuckles]` `[giggles]` `[sighs]` `[gasps]` `[hmm]` `[clears throat]` `[um]` `[wow]` `[oh]` `[aww]` |
+| Timing | `[short pause]` `[pause]` `[long pause]` `[pause 2s]` `[pause 500ms]` |
+| Speakers | `[voice:meera]` `[voice:arjun]` ... any preset |
+
+`boli-flash-1` has no built-in emotion control, so the gateway renders each tagged phrase with its own pace, pitch, loudness and tone and joins them. Reactions are short spoken interjections, not recordings. The full list is at `GET /v1/expressions`.
+
+### Hindi numbers
+
+Hindi and Hinglish input is normalised before synthesis: Indian-system numbers (lakh, crore), `₹` with paise, `%`, decimals, clock times (सवा, साढ़े, पौने, डेढ़, ढाई) and digit-by-digit phone numbers. Send `"text_normalization": "off"` to skip it.
+
+### MCP
+
+```bash
+claude mcp add --transport http boli https://boli.campusloop.space/mcp \
+  --header "Authorization: Bearer $BOLI_API_KEY"
+```
+
+Tools: `text_to_speech` (returns audio, supports tags), `transcribe_audio` (public URL or base64), `list_voices`, `list_expression_tags`, `get_credits`. Same billing and limits as the REST API. Clients that cannot set `Authorization` can send `x-api-key`.
 
 ## Self-host in three commands
 
@@ -109,7 +142,9 @@ IndicF5 weights are gated on Hugging Face. To enable `boli-indic-1`, accept the 
 | GET | `/v1/models` | Models your plan can use |
 | GET | `/v1/voices` | Preset and cloned voices |
 | GET | `/v1/credits` | Balance, reserved credits, plan |
+| GET | `/v1/expressions` | Supported expression tags (no auth) |
 | GET | `/v1/health` | Per-model availability (no auth) |
+| POST | `/mcp` | MCP server (Streamable HTTP) |
 
 Speech responses carry `X-Characters-Billed`, `X-Credits-Remaining`, `X-Audio-Seconds` and `X-Provenance-Id`. Every error uses one envelope with a `request_id`. Send `Idempotency-Key` on any `POST` to make retries safe.
 
@@ -145,6 +180,7 @@ workers/transcribe-whisper  faster-whisper STT worker
 workers/mock             sine-wave worker for tests, no model needed
 packages/db              SQL migrations, RLS policies, roles
 packages/billing         reserve, commit, release, balance
+packages/textnorm        Hindi number, currency and time normalisation
 infra                    docker compose, deploy and migrate scripts
 docs/PRD.md              product spec and engineering rules
 ```
@@ -154,6 +190,8 @@ docs/PRD.md              product spec and engineering rules
 - [x] OpenAI-compatible TTS and STT on open models
 - [x] Accounts, organisations, API keys, credit ledger, provenance records
 - [x] Dashboard with usage, keys and a TTS/STT playground
+- [x] Expression tags, multi-voice scripts, Hindi number normalisation
+- [x] MCP server
 - [ ] Checkout (Polar, Razorpay) and plan grants
 - [ ] IndicF5 worker for 11 Indian languages on GPU
 - [ ] Voice cloning behind a consent and human-review gate

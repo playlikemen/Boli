@@ -8,7 +8,10 @@ const SAMPLES = [
   "नमस्ते! आज के lesson में हम photosynthesis समझेंगे, step by step.",
   "आपका order कल शाम पाँच बजे तक deliver हो जाएगा।",
   "Boli turns any Hindi or English script into natural speech.",
+  "[excited] Result आ गया, first division! [laughs] [whispers] पर अभी किसी को मत बताना।",
 ];
+const SAMPLE_LABELS = ["Lesson", "Delivery update", "English", "With emotion"];
+const TAG_TOKEN = /^\[[^\]]+\][,.!?।]*$/;
 
 type Proof = { provenance: string; billed: string; seconds: string; requestId: string };
 
@@ -101,7 +104,14 @@ export function ReadAlong() {
           >
             {spans.map((s, i) => {
               const st = state === "idle" && progress === 0 ? "spoken" : progress >= s.end ? "spoken" : progress >= s.start ? "now" : "ahead";
-              return /^\s+$/.test(s.w) ? s.w : <span key={i} className="word" data-state={st}>{s.w}</span>;
+              if (/^\s+$/.test(s.w)) return s.w;
+              if (TAG_TOKEN.test(s.w))
+                return (
+                  <span key={i} className="mx-0.5 inline-block -translate-y-[0.35em] rounded-full bg-sindoor/10 px-2.5 py-0.5 align-middle font-mono text-[0.32em] tracking-normal text-sindoor">
+                    {s.w}
+                  </span>
+                );
+              return <span key={i} className="word" data-state={st}>{s.w}</span>;
             })}
           </button>
         )}
@@ -130,7 +140,7 @@ export function ReadAlong() {
         <div className="flex gap-3 text-sm text-muted">
           {SAMPLES.map((s, i) => (
             <button key={s} type="button" onClick={() => { setText(s); setProgress(0); }} className="underline decoration-line hover:text-ink hover:decoration-ink">
-              Sample {i + 1}
+              {SAMPLE_LABELS[i]}
             </button>
           ))}
         </div>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { API_BASE, VOICES } from "@/lib/site";
+import { API_BASE, EXPRESSION_TAGS, VOICES } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Docs - Boli" };
 
@@ -26,8 +26,11 @@ function Code({ children }: { children: string }) {
 const TOC = [
   ["quickstart", "Quickstart"],
   ["speech", "Text to speech"],
+  ["expressions", "Expressions"],
+  ["normalisation", "Numbers and money"],
   ["voices", "Voices"],
   ["transcription", "Speech to text"],
+  ["mcp", "MCP server"],
   ["endpoints", "Endpoints"],
   ["errors", "Errors"],
 ];
@@ -78,6 +81,52 @@ client = OpenAI(base_url="${API_BASE}/v1", api_key="boli_live_...")
 client.audio.speech.create(model="boli-flash-1", voice="preset_meera",
                            input="नमस्ते, आज का lesson शुरू करें।").write_to_file("hello.mp3")`}</Code>
 
+          <h2 id="expressions">Expressions</h2>
+          <p className="text-muted">
+            Put tags in square brackets inside <code className="font-mono text-[0.85rem] text-ink">input</code>. A delivery tag changes how the following words are
+            spoken until the next delivery tag or <code className="font-mono text-[0.85rem] text-ink">[normal]</code>. Reactions and pauses are inserted where they
+            appear. <code className="font-mono text-[0.85rem] text-ink">[voice:arjun]</code> hands the following text to another preset voice. Tags are billed as
+            characters like any other text. Unknown bracketed text, such as <code className="font-mono text-[0.85rem] text-ink">[1]</code>, is spoken as written.
+          </p>
+          <Code>{`curl ${API_BASE}/v1/audio/speech \\
+  -H "Authorization: Bearer $BOLI_API_KEY" -H "Content-Type: application/json" \\
+  -d '{"model":"boli-flash-1","voice":"preset_meera",
+       "input":"[excited] Result आ गया! [laughs] [pause 1s] [whispers] किसी को मत बताना। [normal] [voice:arjun] बधाई हो!"}' \\
+  --output result.mp3`}</Code>
+          <table className="w-full text-left text-sm">
+            <tbody className="divide-y divide-line">
+              {Object.entries(EXPRESSION_TAGS).map(([group, tags]) => (
+                <tr key={group}>
+                  <th scope="row" className="w-28 py-2 pr-4 align-top font-medium">{group}</th>
+                  <td className="py-2 font-mono text-xs leading-relaxed text-sindoor">{tags.map((t) => `[${t}]`).join("  ")}</td>
+                </tr>
+              ))}
+              <tr>
+                <th scope="row" className="py-2 pr-4 align-top font-medium">Speaker</th>
+                <td className="py-2 font-mono text-xs text-sindoor">[voice:meera] [voice:kavya] [voice:arjun] [voice:rohan] [voice:aria] [voice:james]</td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="text-muted">
+            Aliases work too (<code className="font-mono text-[0.85rem] text-ink">[whispering]</code>, <code className="font-mono text-[0.85rem] text-ink">[laughing]</code>, <code className="font-mono text-[0.85rem] text-ink">[/whispers]</code> to
+            close). <code className="font-mono text-[0.85rem] text-ink">[pause 2s]</code> and <code className="font-mono text-[0.85rem] text-ink">[pause 500ms]</code> take 0.05 to 5 seconds. The full list is at 
+            <a className="underline" href="/v1/expressions">GET /v1/expressions</a>.
+          </p>
+          <p className="text-muted">
+            How it works: <code className="font-mono text-[0.85rem] text-ink">boli-flash-1</code> has no emotion control of its own, so Boli renders each tagged phrase
+            separately with its own pace, pitch, loudness and tone, and joins them. Reactions are short spoken
+            interjections (हा हा हा, हाह्ह), not recordings. Expect expressive, not theatrical.
+          </p>
+
+          <h2 id="normalisation">Numbers and money</h2>
+          <p className="text-muted">
+            For Hindi and Hinglish input, Boli spells out numbers before synthesis using the Indian system: 
+            <code className="font-mono text-[0.85rem] text-ink">₹1,250</code> becomes एक हज़ार दो सौ पचास रुपये, <code className="font-mono text-[0.85rem] text-ink">25,00,000</code> पच्चीस लाख, 
+            <code className="font-mono text-[0.85rem] text-ink">10:30 बजे</code> साढ़े दस बजे, <code className="font-mono text-[0.85rem] text-ink">3.5%</code> तीन दशमलव पाँच प्रतिशत, and long digit runs
+            like phone numbers are read digit by digit. English-only input is left to the engine. Send 
+            <code className="font-mono text-[0.85rem] text-ink">"text_normalization": "off"</code> to disable it.
+          </p>
+
           <h2 id="voices">Voices</h2>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-ink/20 text-muted"><tr><th className="py-2 pr-4 font-medium">Voice id</th><th className="py-2 pr-4 font-medium">Name</th><th className="py-2 font-medium">Best for</th></tr></thead>
@@ -100,12 +149,33 @@ client.audio.speech.create(model="boli-flash-1", voice="preset_meera",
             Billed at 15 credits per second of audio while pricing is finalised.
           </p>
 
+          <h2 id="mcp">MCP server</h2>
+          <p className="text-muted">
+            Boli speaks the Model Context Protocol (Streamable HTTP). Point any MCP client at 
+            <code className="font-mono text-[0.85rem] text-ink">{API_BASE}/mcp</code> with your API key. Tools: <code className="font-mono text-[0.85rem] text-ink">text_to_speech</code> (returns audio,
+            supports tags), <code className="font-mono text-[0.85rem] text-ink">transcribe_audio</code> (public URL or base64; text, srt, vtt or json), 
+            <code className="font-mono text-[0.85rem] text-ink">list_voices</code>, <code className="font-mono text-[0.85rem] text-ink">list_expression_tags</code>, <code className="font-mono text-[0.85rem] text-ink">get_credits</code>. Billing and
+            limits are the same as the REST API.
+          </p>
+          <Code>{`# Claude Code
+claude mcp add --transport http boli ${API_BASE}/mcp \\
+  --header "Authorization: Bearer $BOLI_API_KEY"
+
+# Cursor, Windsurf, Claude Desktop and others (mcp.json)
+{ "mcpServers": { "boli": { "url": "${API_BASE}/mcp",
+  "headers": { "Authorization": "Bearer boli_live_..." } } } }`}</Code>
+          <p className="text-muted">
+            Clients that cannot set an Authorization header can send <code className="font-mono text-[0.85rem] text-ink">x-api-key: boli_live_...</code> instead.
+          </p>
+
           <h2 id="endpoints">Endpoints</h2>
           <ul className="space-y-1 font-mono text-[0.85rem]">
             <li>POST /v1/audio/speech</li>
             <li>POST /v1/audio/transcriptions</li>
             <li>GET /v1/models · GET /v1/voices · GET /v1/voices/{"{id}"}</li>
             <li>GET /v1/credits</li>
+            <li>GET /v1/expressions <span className="font-sans text-muted">(no auth)</span></li>
+            <li>POST /mcp <span className="font-sans text-muted">(MCP, Streamable HTTP)</span></li>
             <li>GET /v1/health <span className="font-sans text-muted">(no auth)</span></li>
             <li>GET <a className="underline" href="/v1/openapi.json">/v1/openapi.json</a></li>
           </ul>

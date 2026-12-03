@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { IconDownload, IconMic, IconPlay, IconStop, IconUpload } from "@/components/icons";
-import { VOICES } from "@/lib/site";
+import { EXPRESSION_TAGS, VOICES } from "@/lib/site";
 
 const input =
   "mt-1.5 block w-full rounded-lg border border-line bg-white/70 px-3 py-2 text-base focus:border-ink focus:outline-none";
@@ -14,8 +14,59 @@ async function errorMessage(r: Response): Promise<string> {
   return j?.error?.message ?? `Request failed (${r.status}).`;
 }
 
+function TagPalette({ onInsert }: { onInsert: (tag: string) => void }) {
+  return (
+    <div className="space-y-2.5" aria-label="Expression tags">
+      {Object.entries(EXPRESSION_TAGS).map(([group, tags]) => (
+        <div key={group} className="flex flex-wrap items-baseline gap-1.5">
+          <span className="w-20 shrink-0 text-xs font-medium text-muted">{group}</span>
+          {tags.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => onInsert(`[${t}]`)}
+              className="rounded-full border border-line px-2.5 py-0.5 font-mono text-xs text-ink/80 transition-colors hover:border-sindoor hover:text-sindoor"
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      ))}
+      <div className="flex flex-wrap items-baseline gap-1.5">
+        <span className="w-20 shrink-0 text-xs font-medium text-muted">Speaker</span>
+        {VOICES.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            onClick={() => onInsert(`[voice:${v.name.toLowerCase()}]`)}
+            className="rounded-full border border-line px-2.5 py-0.5 font-mono text-xs text-ink/80 transition-colors hover:border-sindoor hover:text-sindoor"
+          >
+            {v.name.toLowerCase()}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Speak() {
-  const [text, setText] = useState("नमस्ते! आज के lesson में हम photosynthesis समझेंगे।");
+  const [text, setText] = useState(
+    "नमस्ते! [excited] आज का result आ गया है, ₹1,250 की scholarship मिली! [laughs] [pause] [whispers] पर अभी किसी को मत बताना। [normal] [voice:arjun] अरे वाह, बधाई हो!",
+  );
+  const area = useRef<HTMLTextAreaElement | null>(null);
+
+  function insert(tag: string) {
+    const el = area.current;
+    const at = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? at;
+    const before = text.slice(0, at);
+    const piece = `${before && !/\s$/.test(before) ? " " : ""}${tag} `;
+    setText(before + piece + text.slice(end));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(at + piece.length, at + piece.length);
+    });
+  }
   const [voice, setVoice] = useState("preset_meera");
   const [speed, setSpeed] = useState(1);
   const [format, setFormat] = useState("mp3");
@@ -50,9 +101,14 @@ function Speak() {
       <form onSubmit={generate} className="space-y-5">
         <label className="block text-sm font-medium">
           Text
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={7} maxLength={5000} className={`${input} font-display text-xl leading-relaxed`} />
+          <textarea ref={area} value={text} onChange={(e) => setText(e.target.value)} rows={7} maxLength={5000} className={`${input} font-display text-xl leading-relaxed`} />
           <span className="tnum mt-1 block text-xs font-normal text-muted">{text.length} characters · costs {text.length} credits</span>
         </label>
+        <TagPalette onInsert={insert} />
+        <p className="text-xs text-muted">
+          Tags change delivery until the next tag or <code className="font-mono">[normal]</code>. Reactions are spoken
+          approximations, not recorded laughter. Hindi numbers, ₹ and times are spelled out automatically.
+        </p>
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={busy || !text.trim()} className="inline-flex items-center gap-2 rounded-lg bg-sindoor px-5 py-2.5 font-medium text-paper hover:bg-sindoor-2 disabled:opacity-60">
             <IconPlay /> {busy ? "Synthesising..." : "Generate"}

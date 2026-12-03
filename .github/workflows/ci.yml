@@ -11,6 +11,11 @@ jobs:
       - run: uvx ruff check .
       - run: uvx ruff format --check .
       - run: sh infra/scripts/import_lint.sh
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: >
+          uv run --no-project --python 3.12 --with pytest --with ./workers/_contract --with ./packages/billing
+          --with ./packages/textnorm --with ./apps/inference-gateway
+          pytest packages/textnorm/tests apps/inference-gateway/tests -q
   web:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: apps/web } }

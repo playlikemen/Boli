@@ -20,3 +20,10 @@ export const PLANS = [
   { name: "Pro Developer", price: "$99", chars: "10,000,000", rate: "$9.90", overage: "$8", rpm: "600", clones: "10" },
   { name: "Business", price: "$399", chars: "60,000,000", rate: "$6.65", overage: "$6", rpm: "1,800", clones: "30" },
 ] as const;
+
+// Inline expression tags understood by POST /v1/audio/speech (mirrors GET /v1/expressions).
+export const EXPRESSION_TAGS = {
+  Delivery: ["excited", "happy", "whispers", "sad", "angry", "shouts", "calm", "serious", "nervous", "slow", "fast", "normal"],
+  Reactions: ["laughs", "chuckles", "giggles", "sighs", "gasps", "hmm", "clears throat", "um", "wow", "oh", "aww"],
+  Pauses: ["short pause", "pause", "long pause", "pause 2s"],
+} as const;
