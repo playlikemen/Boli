@@ -104,18 +104,15 @@ async def _audit(conn: asyncpg.Connection, org_id: str, actor: str, action: str,
     )
 
 
-async def require_org(c: Caller) -> str:
-    async with state.pool.acquire() as conn:
-        found = await _org_for(conn, c.user_id)
-    if not found:
-        raise HTTPException(409, "call /internal/me first")
-    return found[0]
+async def _ensure_org(c: Caller) -> tuple[str, str]:
+    """Idempotent bootstrap: mirror the user, create the personal org on first visit (F-002).
 
-
-@app.post("/internal/me")
-async def me(c: CallerDep) -> dict[str, Any]:
-    """Idempotent bootstrap: mirror the user, create the personal org on first visit (F-002)."""
+    Every endpoint calls this, because the dashboard renders layout and page in parallel and a new
+    user's first page request can arrive before /internal/me. The advisory lock stops two
+    concurrent first requests from each creating an org.
+    """
     async with state.pool.acquire() as conn, conn.transaction():
+        await conn.execute("SELECT pg_advisory_xact_lock(hashtext('user_org:' || $1))", c.user_id)
         await conn.execute(
             """INSERT INTO users (id, email, email_verified, name) VALUES ($1,$2,$3,$4)
                ON CONFLICT (id) DO UPDATE SET email_verified = EXCLUDED.email_verified, name = EXCLUDED.name""",
@@ -145,8 +142,19 @@ async def me(c: CallerDep) -> dict[str, Any]:
             )
             await _audit(conn, org_id, c.user_id, "org.created", org_id)
             found = (org_id, "owner")
-        org = await conn.fetchrow("SELECT id, name, plan, status FROM organizations WHERE id = $1", found[0])
-    return {"user_id": c.user_id, "role": found[1], "org": dict(org)}
+    return found
+
+
+async def require_org(c: Caller) -> str:
+    return (await _ensure_org(c))[0]
+
+
+@app.post("/internal/me")
+async def me(c: CallerDep) -> dict[str, Any]:
+    org_id, role = await _ensure_org(c)
+    async with state.pool.acquire() as conn:
+        org = await conn.fetchrow("SELECT id, name, plan, status FROM organizations WHERE id = $1", org_id)
+    return {"user_id": c.user_id, "role": role, "org": dict(org)}
 
 
 @app.get("/internal/overview")
